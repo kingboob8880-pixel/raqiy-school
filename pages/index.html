@@ -10,7 +10,7 @@
      (план улучшения курса, 2026-07-18, седьмой/финальный проход). -->
 <meta property="og:type" content="website">
 <meta property="og:title" content="Онлайн-школа рукии — лечение Кораном и Сунной">
-<meta property="og:description" content="Курс подготовки заклинателя (раки): 12 модулей, 25 книг, от основ убеждённости до самостоятельного приёма пациентов через RUKYA Pro.">
+<meta property="og:description" content="Курс подготовки заклинателя (раки): 12 модулей, 116 уроков, от основ убеждённости до самостоятельного приёма пациентов через RUKYA Pro.">
 <meta property="og:image" content="https://kingboob8880-pixel.github.io/raqiy-school/assets/images/covers/knigi-dlya-obucheniya.jpg">
 <meta property="og:url" content="https://kingboob8880-pixel.github.io/raqiy-school/pages/index.html">
 <meta name="twitter:card" content="summary_large_image">
@@ -46,8 +46,8 @@
   <section class="container reveal">
     <div class="card">
       <div class="stats-strip">
-        <div class="stats-strip__item"><span class="stats-strip__icon" aria-hidden="true">📚</span><div class="stats-strip__value">11</div><div class="stats-strip__label" data-t="landing.stat.modules">модулей курса</div></div>
-        <div class="stats-strip__item"><span class="stats-strip__icon" aria-hidden="true">📝</span><div class="stats-strip__value">16</div><div class="stats-strip__label" data-t="landing.stat.books">книг с отдельным экзаменом</div></div>
+        <div class="stats-strip__item"><span class="stats-strip__icon" aria-hidden="true">📚</span><div class="stats-strip__value">12</div><div class="stats-strip__label" data-t="landing.stat.modules">модулей курса</div></div>
+        <div class="stats-strip__item"><span class="stats-strip__icon" aria-hidden="true">📝</span><div class="stats-strip__value">116</div><div class="stats-strip__label" data-t="landing.stat.books">уроков с отдельным экзаменом</div></div>
         <div class="stats-strip__item"><span class="stats-strip__icon" aria-hidden="true">🔎</span><div class="stats-strip__value">100%</div><div class="stats-strip__label" data-t="landing.stat.content">контента промаркировано по источнику</div></div>
         <div class="stats-strip__item"><span class="stats-strip__icon" aria-hidden="true">💳</span><div class="stats-strip__value">30 000 ₽</div><div class="stats-strip__label" data-t="landing.stat.payment">один платёж за весь курс</div></div>
       </div>
@@ -95,8 +95,8 @@
       </div>
       <div class="card lift advantage-card">
         <div class="feature-item__icon" aria-hidden="true">📝</div>
-        <h3 data-t="landing.why.4.title">Экзамен по каждой книге, а не один тест «по всему»</h3>
-        <p data-t="landing.why.4.text">16 отдельных экзаменов с порогом 70% и правом пересдачи — знания проверяются по мере усвоения, а не одной галочкой в конце курса.</p>
+        <h3 data-t="landing.why.4.title">Экзамен по каждому уроку, а не один тест «по всему»</h3>
+        <p data-t="landing.why.4.text">116 отдельных экзаменов с порогом 70% и правом пересдачи — знания проверяются по мере усвоения, а не одной галочкой в конце курса.</p>
       </div>
       <div class="card lift advantage-card">
         <div class="feature-item__icon" aria-hidden="true">✋</div>
@@ -197,7 +197,7 @@
            случаю, библиотеку из проверенных по источнику формул (Коран/Сунна)
            и 99 имён Аллаха, автоматический разбор симптомов — как черновик
            для проверки, не готовое решение (окончательный диагноз всегда
-           пишет и подписывает сам раки, см. Модуль 11). Приложение работает
+           пишет и подписывает сам раки, см. Модули 11–12). Приложение работает
            офлайн — данные пациентов хранятся на устройстве самого раки, не в
            облаке. Не продаётся и не выдаётся отдельно от курса — только тем,
            кто прошёл обучение полностью.</p>
@@ -218,7 +218,7 @@
         <p data-t="landing.author.bio">Многие годы учёбы у разных шейхов; главный наставник — <strong>шейх Абдураззак аль-Азхар</strong>,
            часть наследия и опыта получил у <strong>Абу Захаби</strong>. Веду людей через духовные
            испытания — сихр, одержимость, айн и хасад — опираясь <strong>только на Коран и Сунну</strong>.
-           Более 1600 публикаций, 284 голосовых урока, 7 направлений лечения. Курс из 25 книг
+           Более 1600 публикаций, 284 голосовых урока, 7 направлений лечения. Курс из 116 уроков
            прошёл триаж по критерию подлинности — каждый источник помечен открыто.</p>
         <div class="hero-actions" style="justify-content:flex-start; margin-top: var(--rp-space-2);">
           <a class="btn btn-outline btn-sm" href="about.html" data-t="landing.author.cta">Подробнее об авторе →</a>
@@ -279,7 +279,7 @@
   <script type="module">
     import { renderHeader, renderFooter } from "./js/layout.js?v=42";
     import { MODULES } from "./js/modules-data.js?v=54";
-    import { t, getLang, moduleTitle, localLevel } from "./js/i18n.js?v=41";
+    import { t, getLang, moduleTitle, localLevel } from "./js/i18n.js?v=42";
     import { withBase } from "./js/base-path.js?v=6";
 
     renderHeader("learn");
@@ -292,9 +292,13 @@
     // пересказ того, что уже опубликовано на странице каждого модуля —
     // новых утверждений не вводит.
     // MODULE_BLURBS вычисляются динамически через t() — i18n-ключи
-    // "landing.blurb.1" … "landing.blurb.11" определены в i18n.js.
+    // "landing.blurb.1" … "landing.blurb.12" определены в i18n.js.
 
     const root = document.getElementById("path-preview");
+    const MODULE_COUNT = MODULES.length;
+    const LESSON_COUNT = MODULES.reduce((sum, module) => sum + module.lessons.length, 0);
+    document.querySelector('[data-t="landing.stat.modules"]').previousElementSibling.textContent = MODULE_COUNT;
+    document.querySelector('[data-t="landing.stat.books"]').previousElementSibling.textContent = LESSON_COUNT;
     root.innerHTML = MODULES.map((m) => {
       const thumb = m.cover ? withBase(m.cover.replace(/\.jpg$/, "-thumb.jpg")) : null;
       return `

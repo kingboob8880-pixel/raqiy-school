@@ -24,7 +24,7 @@ const EXPECTED = {
   12: ["Супервизия и аттестация", 5],
 };
 
-test("реестр zaxab-2026: 12 модулей, 116 книг и правильные уровни", async () => {
+test("реестр zaxab-2026: 12 модулей, 116 уроков и правильные уровни", async () => {
   const { MODULES, computeAchievements } = await import(pathToFileURL(path.join(ROOT, "pages/js/modules-data.js")).href);
   assert.equal(MODULES.length, 12);
   assert.equal(MODULES.flatMap((m) => m.lessons).length, 116);
@@ -37,6 +37,21 @@ test("реестр zaxab-2026: 12 модулей, 116 книг и правиль
   const grad = computeAchievements({}, []).find((a) => a.id === "graduate");
   assert.equal(grad.goal, 12);
   assert.equal(grad.earned, false);
+});
+
+test("лендинг и сертификат используют актуальные размеры курса", async () => {
+  const { MODULES } = await import(pathToFileURL(path.join(ROOT, "pages/js/modules-data.js")).href);
+  const lessonCount = MODULES.flatMap((m) => m.lessons).length;
+  const landing = read("pages/index.html");
+  const certificate = read("pages/certificate/index.html");
+  const about = read("pages/about.html");
+  const i18n = read("pages/js/i18n.js");
+  assert.ok(landing.includes(`>${MODULES.length}</div>`), "лендинг: неверное число модулей");
+  assert.ok(landing.includes(`>${lessonCount}</div>`), "лендинг: неверное число уроков");
+  assert.ok(certificate.includes(`${lessonCount} уроков`), "сертификат: неверное число уроков");
+  assert.ok(about.includes(`${lessonCount} уроков`), "страница автора: неверное число уроков");
+  assert.ok(i18n.includes(`${lessonCount} отдельных экзаменов`), "i18n: неверное число экзаменов");
+  assert.ok(!i18n.includes('"16 отдельных экзаменов'), "i18n: остались старые счётчики");
 });
 
 test("десять новых произведений zaxab существуют, размечены и имеют границы", () => {

@@ -1,6 +1,6 @@
 // Тексты-настрои для модалки «что внутри модуля» (запрос автора, 2026-07-26).
 //
-// Зачем отдельный файл, а не ключи в i18n.js: на одиннадцать модулей нужно
+// Зачем отдельный файл, а не ключи в i18n.js: на двенадцать модулей нужно
 // по пять-шесть строк, то есть под семьдесят плоских ключей вида
 // intro.5.learn3 — они утопили бы i18n.js (он и так под восемьсот строк) и
 // читались бы там как каша. Здесь всё про один модуль лежит вместе, и
@@ -262,31 +262,31 @@ export const MODULE_INTRO = {
   },
   "9": {
     hook: {
-      ru: "Семейная история требует особенно точной границы между источником, диагнозом и обвинением.",
-      en: "Family history requires a strict boundary between source claims, diagnosis and blame.",
-      uz: "Oila tarixi manba, tashxis va ayblov o'rtasida aniq chegara talab qiladi."
+      ru: "Супружеские и особые состояния требуют ясных границ между просьбой к Аллаху, телесной помощью и супервизией.",
+      en: "Marital and special situations require clear boundaries between supplication, bodily care and supervision.",
+      uz: "Nikoh va maxsus holatlar Allohga iltijo, jismoniy yordam va nazorat o'rtasida aniq chegara talab qiladi."
     },
     learn: {
       ru: [
-        "Наследственная болезнь по полному переводу",
-        "Виды, механизмы и программы источника",
-        "Семейные и пищевые случаи с безопасными границами"
+        "Дуа укрепления супружества и границы дозволенного",
+        "Пять особых состояний и порядок действий",
+        "Кризисные симптомы, дом и передача случая наставнику"
       ],
       en: [
-        "Inherited affliction in the full translation",
-        "Source types, mechanisms and programmes",
-        "Family and food-related cases with safe boundaries"
+        "Supplications for strengthening marriage and lawful boundaries",
+        "Five special situations and the order of action",
+        "Crisis symptoms, the home, and referral to a mentor"
       ],
       uz: [
-        "To'liq tarjimadagi meros kasalligi",
-        "Manba turlari, mexanizmlari va dasturlari",
-        "Oilaviy va oziq-ovqat holatlari xavfsiz chegaralarda"
+        "Nikohni mustahkamlash duelari va halol chegaralar",
+        "Besh maxsus holat va harakatlar tartibi",
+        "Inqiroz belgilari, uy va holatni ustozga topshirish"
       ]
     },
     after: {
-      ru: "Ты сможешь разобрать текст источника без самодиагноза, обвинений и опасных процедур.",
-      en: "You will be able to analyse source texts without self-diagnosis, blame or dangerous procedures.",
-      uz: "Manba matnini o'ziga tashxis qo'yish, ayblash va xavfli amallarsiz tahlil qila olasan."
+      ru: "Ты сможешь разобрать супружеское или особое состояние без самодиагноза, опасных процедур и задержки телесной помощи.",
+      en: "You will be able to assess a marital or special situation without self-diagnosis, dangerous procedures, or delayed bodily care.",
+      uz: "Nikoh yoki maxsus holatni o'zingizga tashxis qo'ymasdan, xavfli amallarsiz va jismoniy yordamni kechiktirmasdan tahlila olasan."
     }
   },
   "10": {

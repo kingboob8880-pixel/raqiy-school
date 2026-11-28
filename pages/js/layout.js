@@ -5,7 +5,7 @@
 import { withBase } from "./base-path.js?v=6";
 import { initSiteTheme } from "./theme.js?v=13";
 import { watchAuth, isAdmin, getAdminProfile, getStudentProfile } from "../../integration/auth.js?v=15";
-import { LANGS, getLang, setLang, t, applyTranslations } from "./i18n.js?v=41";
+import { LANGS, getLang, setLang, t, applyTranslations } from "./i18n.js?v=42";
 import { initNotifications, stopNotifications } from "./notifications.js?v=11";
 
 export function renderHeader(zone = "learn") {

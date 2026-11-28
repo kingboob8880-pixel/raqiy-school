@@ -163,6 +163,9 @@ test("MODULE_INTRO: у всех 12 модулей есть hook/learn/after на
     intro.learn.ru.forEach((s, i) =>
       assert.ok(typeof s === "string" && s.trim(), `М${id}: learn.ru[${i}] пустой`));
   }
+  const module9 = MODULE_INTRO[9].learn.ru.join(" ");
+  assert.ok(!module9.includes("Наследственная болезнь"), "М9: вводная рекламирует отсутствующий урок");
+  assert.ok(module9.includes("супружества") && module9.includes("особых состояний"), "М9: вводная не соответствует реестру");
 });
 
 /* ── 5. задания: уникальность id и разрешение книг ─────────────────────── */

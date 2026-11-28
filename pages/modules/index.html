@@ -14,7 +14,7 @@
      колонки модулей, липкий рельс уровня — узкая полоса с пустым полем
      убрана»).
 
-     Что было. Вертикальная дорожка: одиннадцать карточек в один столбец
+     Что было. Вертикальная дорожка: двенадцать карточек в один столбец
      с линией-таймлайном слева. На ПК это узкая полоса посреди пустого
      экрана, и четыре прокрутки до последнего модуля. Уровень был
      подписан заголовком секции — и всё; пока листаешь Модуль 9, уже не
@@ -277,7 +277,7 @@
         <h1 class="path-head__title" id="page-title">Путь ученика</h1>
         <p class="path-head__sub" id="page-subtitle">12 модулей · от основ к самостоятельному приёму</p>
       </div>
-      <!-- Общий прогресс: цифра, подпись «N из 11» и полоса со шкалой
+      <!-- Общий прогресс: цифра, подпись «N из 12» и полоса со шкалой
            уровней. Появляется только для вошедшего ученика — гостю
            показывать «0%» незачем, это не его результат, а отсутствие
            входа. -->
@@ -303,7 +303,7 @@
     <p id="search-empty" class="form-note" data-t="modules.noResults" hidden>Ничего не найдено.</p>
     <!-- Лента достижений (запрос автора, 2026-07-26). Здесь она нужна не
          меньше, чем в кабинете: именно на этой странице ученик смотрит на
-         одиннадцать модулей и решает, браться ли. -->
+         двенадцать модулей и решает, браться ли. -->
     <div id="community-feed"></div>
     <div id="path-root"></div>
   </main>
@@ -313,11 +313,11 @@
     import { renderHeader, renderFooter } from "../js/layout.js?v=42";
     import { MODULES, isModuleUnlocked } from "../js/modules-data.js?v=54";
     import { statusBadgeHtml } from "../js/markdown-loader.js?v=40";
-    import { t, getLang, moduleTitle, lessonTitle, localLevel } from "../js/i18n.js?v=41";
+    import { t, getLang, moduleTitle, lessonTitle, localLevel } from "../js/i18n.js?v=42";
     import { withBase } from "../js/base-path.js?v=6";
     import { watchAuth, getStudentProfile, isAdmin } from "../../integration/auth.js?v=15";
     import { initCommunityFeed, stopCommunityFeed } from "../js/community-feed.js?v=10";
-    import { openModuleIntro } from "../js/module-intro.js?v=13";
+    import { openModuleIntro } from "../js/module-intro.js?v=14";
 
     renderHeader("learn");
     renderFooter();
@@ -329,7 +329,7 @@
     const root = document.getElementById("path-root");
     const emptyNote = document.getElementById("search-empty");
 
-    // Поиск по модулям И вложенным книгам (25 книг не видны на этой странице
+    // Поиск по модулям И вложенным урокам (116 уроков не видны на этой странице
     // напрямую, только через модуль) — план улучшения курса, 2026-07-18,
     // третий проход, "findability". Чисто клиентская фильтрация, без бэкенда.
     // Уровень раньше был обычным текстом в приглушённом meta-цвете — на
