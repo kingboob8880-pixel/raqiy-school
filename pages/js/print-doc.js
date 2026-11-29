@@ -4,18 +4,11 @@
 // (2026-07-25): до этого кнопки были только на странице урока, а у модуля не
 // было вообще, и сам PDF собирался скриншотом через canvas.
 //
-// Два способа получить PDF — сознательно оба (решение автора):
-//
-//   1. printDoc() — печать браузера, «Сохранить как PDF». Настоящий текст:
-//      выделяется, ищется, арабская вязь рендерится настоящим шрифтом, файл
-//      ~200 КБ вместо десятков МБ и не мылится при увеличении. Всё
-//      оформление — в @media print (design/base.css), здесь только вставка
-//      титульного листа и колонтитула.
-//
-//   2. downloadPdf() — старый одноклик: html2canvas снимает страницу и
-//      jsPDF нарезает картинку на листы A4. Внутри именно картинка, поэтому
-//      текст не выделяется и файл тяжёлый — оставлено как быстрый вариант
-//      для тех, кому диалог печати неудобен.
+// Оба PDF-пути используют печать браузера и «Сохранить как PDF». Так файл
+// содержит настоящий текст: его можно выделять и искать, арабская вязь
+// рендерится шрифтом, а разбиение на страницы выполняет сам браузер.
+// Старый растровый экспорт удалён: он зависел от CDN, резал изображение
+// посреди строк и смешивал текст на границах листов.
 import { t } from "./i18n.js?v=47";
 
 /** Экранирование — в титульный лист попадают названия из front-matter и
@@ -42,23 +35,14 @@ function buildPrintFurniture({ title, eyebrow, meta }) {
     <p class="print-cover__foot">${esc(t("print.foot"))}</p>
   `;
 
-  const runhead = document.createElement("div");
-  runhead.className = "print-runhead";
-  runhead.setAttribute("aria-hidden", "true");
-  runhead.innerHTML = `
-    <span>${esc(t("site.title"))}</span>
-    <span class="print-runhead__right">${esc(title)}</span>
-  `;
-
-  return { cover, runhead };
+  return { cover };
 }
 
 /** Печать с титульным листом. onAfter вызывается, когда диалог закрыт —
  *  и по событию afterprint, и по таймеру: Safari до сих пор не всегда
  *  присылает afterprint, а без уборки титульный лист остался бы в DOM. */
 export function printDoc({ title, eyebrow, meta } = {}) {
-  const { cover, runhead } = buildPrintFurniture({ title, eyebrow, meta });
-  document.body.prepend(runhead);
+  const { cover } = buildPrintFurniture({ title, eyebrow, meta });
   document.body.prepend(cover);
 
   let cleaned = false;
@@ -66,7 +50,6 @@ export function printDoc({ title, eyebrow, meta } = {}) {
     if (cleaned) return;
     cleaned = true;
     cover.remove();
-    runhead.remove();
     window.removeEventListener("afterprint", cleanup);
   };
   window.addEventListener("afterprint", cleanup);
@@ -83,122 +66,22 @@ export function printDoc({ title, eyebrow, meta } = {}) {
   });
 }
 
-/** Ленивая загрузка библиотеки с CDN — тянем только если человек реально
- *  нажал «быстрое скачивание», а не на каждом открытии урока. */
-function loadScript(src) {
-  return new Promise((resolve, reject) => {
-    const s = document.createElement("script");
-    s.src = src;
-    s.onload = resolve;
-    s.onerror = () => reject(new Error(`script failed: ${src}`));
-    document.head.appendChild(s);
-  });
-}
-
-/** Быстрое скачивание одним кликом: снимок страницы, нарезанный на A4.
- *  root — элемент с текстом, fileName — без расширения.
- *  Внутри картинка (текст не выделяется) — это цена одного клика. */
-export async function downloadPdf(root, fileName, btn) {
-  const label = btn ? btn.textContent : null;
-  if (btn) { btn.disabled = true; btn.textContent = t("pdf.preparing"); }
-  try {
-    if (!window.html2canvas) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js");
-    if (!window.jspdf) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js");
-
-    // Арабский текст может быть ещё не отрисован в момент клика: браузер
-    // загружает шрифты лениво, а html2canvas снимает уже готовый bitmap.
-    // Ждём шрифты и картинки, иначе в PDF появляются пустые квадраты,
-    // fallback-шрифт или съехавшие размеры строк.
-    if (document.fonts?.ready) await document.fonts.ready;
-    await Promise.all(Array.from(root.querySelectorAll("img")).map((img) => {
-      if (img.complete) return Promise.resolve();
-      return new Promise((resolve) => {
-        img.addEventListener("load", resolve, { once: true });
-        img.addEventListener("error", resolve, { once: true });
-      });
-    }));
-
-    // Печатаем по белому: на тёмной теме снимок вышел бы тёмным листом.
-    const canvas = await window.html2canvas(root, {
-      scale: 1.5,
-      useCORS: true,
-      backgroundColor: "#ffffff",
-      // ⚠️ Без этой строки в «быстром скачивании» пропадал арабский текст
-      // (та же природа, что у печати: см. .reveal в @media print,
-      // design/base.css). staggerReveal() держит цитаты, блоки дуа и карточки
-      // аятов под opacity: 0 до момента, когда их доскроллили, а html2canvas
-      // снимает СТРАНИЦУ ЦЕЛИКОМ — невидимые блоки попадали в снимок пустыми.
-      // Правило .reveal в @media print здесь не работает: снимок делается по
-      // экранным стилям. Снимаем блокировку в клоне документа (onclone) —
-      // единственное место, где это можно сделать, не трогая живую страницу:
-      // на ней анимация появления остаётся как была.
-      onclone: (doc) => {
-        doc.querySelectorAll(".reveal").forEach((el) => el.classList.add("is-visible"));
-        doc.querySelectorAll("[dir=\"rtl\"], .arabic, .doc-body__arabic").forEach((el) => {
-          el.style.direction = "rtl";
-          el.style.unicodeBidi = "plaintext";
-          el.style.textAlign = "right";
-          el.style.fontFamily = "'Noto Naskh Arabic', 'Amiri', 'Scheherazade New', serif";
-        });
-      },
-    });
-    const { jsPDF } = window.jspdf;
-
-    // Раньше здесь создавалась ОДНА страница высотой во весь урок
-    // (format: [pW, pH]) — для книги на 3000 слов лист в несколько
-    // метров: не печатается, вес десятки МБ (аудит 2026-07-25).
-    const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-    const A4_W = 210, A4_H = 297, MARGIN = 10;
-    const imgW = A4_W - MARGIN * 2;
-    const pageH = A4_H - MARGIN * 2;
-    const pxPerMm = canvas.width / imgW;
-    const pagePixels = Math.max(1, Math.floor(pageH * pxPerMm));
-    const pageCount = Math.ceil(canvas.height / pagePixels);
-
-    // Каждый лист получает собственный bitmap. Старый вариант добавлял одну
-    // многометровую картинку со смещением: PDF-библиотеки по-разному
-    // обрабатывали такой объект, поэтому содержимое съезжало между листами.
-    for (let page = 0; page < pageCount; page += 1) {
-      if (page > 0) pdf.addPage();
-      const sourceY = page * pagePixels;
-      const sliceHeight = Math.min(pagePixels, canvas.height - sourceY);
-      const slice = document.createElement("canvas");
-      slice.width = canvas.width;
-      slice.height = sliceHeight;
-      slice.getContext("2d").drawImage(canvas, 0, sourceY, canvas.width, sliceHeight, 0, 0, slice.width, slice.height);
-      const sliceData = slice.toDataURL("image/png");
-      const sliceH = (slice.height / pxPerMm);
-      pdf.addImage(sliceData, "PNG", MARGIN, MARGIN, imgW, sliceH);
-    }
-    const safe = String(fileName || "урок").replace(/[^\wа-яА-ЯёЁ \-]/g, "").trim() || "урок";
-    pdf.save(`${safe}.pdf`);
-  } catch (e) {
-    console.error("downloadPdf", e);
-    alert(t("pdf.error"));
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = label; }
-  }
-}
-
 /** Разметка панели кнопок — одна и та же на уроке и на модуле, чтобы они не
  *  разъезжались по виду и подписям. */
 export function printBarHtml() {
   return `
     <button id="print-btn" class="btn btn-outline btn-sm" type="button">🖨️ ${esc(t("print.print"))}</button>
     <button id="print-pdf-btn" class="btn btn-outline btn-sm" type="button">📄 ${esc(t("print.pdf"))}</button>
-    <button id="dl-pdf-btn" class="btn btn-ghost btn-sm" type="button" title="${esc(t("print.quickHint"))}">⚡ ${esc(t("print.quick"))}</button>
   `;
 }
 
-/** Подключает панель: «Распечатать» и «Скачать PDF» ведут в диалог печати
- *  (второй — с подсказкой выбрать «Сохранить как PDF»), «Быстрое
- *  скачивание» отдаёт файл одним кликом.
+/** Подключает панель: «Распечатать» и «Скачать PDF» ведут в диалог печати;
+ *  второй сначала показывает подсказку выбрать «Сохранить как PDF».
  *  docInfo — { title, eyebrow, meta } для титульного листа. */
 export function wirePrintBar(container, root, docInfo) {
   if (!container) return;
   const printBtn = container.querySelector("#print-btn");
   const pdfBtn = container.querySelector("#print-pdf-btn");
-  const quickBtn = container.querySelector("#dl-pdf-btn");
 
   if (printBtn) printBtn.addEventListener("click", () => printDoc(docInfo));
   if (pdfBtn) {
@@ -209,7 +92,6 @@ export function wirePrintBar(container, root, docInfo) {
       showPdfHint(() => printDoc(docInfo));
     });
   }
-  if (quickBtn) quickBtn.addEventListener("click", () => downloadPdf(root, docInfo?.title, quickBtn));
 }
 
 /** Однократная подсказка перед открытием диалога печати. Запоминается на
