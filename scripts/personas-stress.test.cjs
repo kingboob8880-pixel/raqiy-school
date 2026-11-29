@@ -43,7 +43,7 @@ function runRegistry() {
   const ctx = vm.createContext({ console });
   return vm.runInContext(
     registrySrc.replace(/^import[^;]+;\s*$/gm, "").replace(/\bexport\s+/g, "") +
-      "\n;({ MODULES, isModuleUnlocked, findNextLesson, bookKey });",
+      "\n;({ MODULES, isModuleUnlocked, findNextLesson, computeModuleProgress, bookKey });",
     ctx, { timeout: 2000 });
 }
 const __reg = runRegistry();
@@ -74,15 +74,19 @@ test("новичок: путь входа цел — лендинг, вход/р
 
 // ═══ 2. НЕТЕРПЕЛИВЫЙ ═══
 test("нетерпеливый: перескочить порядок модулей и замок упражнений нельзя", () => {
-  const { isModuleUnlocked, findNextLesson } = __reg;
+  const { isModuleUnlocked, findNextLesson, computeModuleProgress } = __reg;
   assert.equal(isModuleUnlocked(1, {}), true, "М1 должна быть открыта сразу");
   for (let id = 2; id <= 12; id++) {
     assert.equal(isModuleUnlocked(id, {}), false, `М${id} открыта без прогресса — обход порядка`);
   }
-  // Прыжок: сдан только М1 → открыта ровно М2, М3 ещё заперта.
-  const p1 = { 1: { status: "done" } };
+  // Only a server-verified module gate opens the next module.
+  const p1 = { modules: { 1: { done: true } }, bookPasses: {} };
   assert.equal(isModuleUnlocked(2, p1), true);
   assert.equal(isModuleUnlocked(3, p1), false);
+  assert.equal(isModuleUnlocked(3, p1, true), false, "fullAccess не обходит mastery");
+  const legacy = { 1: { status: "done" }, books: { b: { status: "done" } } };
+  assert.equal(isModuleUnlocked(2, legacy), false, "legacy status не открывает следующий модуль");
+  assert.equal(computeModuleProgress(MODULES[0], legacy).percent, 0, "legacy done не означает verified 100%");
   // Полное бездействие: «продолжить обучение» всегда ведёт в начало.
   const next = findNextLesson({});
   assert.ok(next && next.module.id === 1, "пустому прогрессу не на что указывать");
@@ -120,7 +124,7 @@ test("приватист: в сборке нет секретов, чужие к
   assert.match(rules, /match \/tgUsers\/\{chatId\}[\s\S]*?allow read, write: if false/, "tgUsers открыт клиенту");
   assert.match(rules, /match \/notifications\/\{notifId\}[\s\S]*?allow create: if false/, "уведомления можно подделать с клиента");
   // Чужой профиль/переписку не прочитать и не прочитать чужие cases.
-  assert.match(rules, /allow read: if isOwner\(uid\) \|\| isAdmin\(\);/, "профиль ученика шире, чем владелец+админ");
+  assert.match(rules, /allow read: if isOwner\(uid\) \|\| isStaff\(\);/, "профиль ученика шире, чем владелец+staff");
   // Билдер публичной части обязан останавливаться при находке секрета.
   assert.match(read("scripts/build-site.mjs"), /СБОРКА ОСТАНОВЛЕНА/, "build-site больше не блокирует выкладку секретов");
 });
@@ -155,9 +159,11 @@ test("офлайн-ученик: оболочка PWA complete — кэширу�
   // Оффлайн-страница не должна вести в дождливый цикл (только наружу).
   const offline = read("offline.html");
   assert.doesNotMatch(offline, /href=["']?\/?sw\.js|serviceWorker\.register/, "offline.html сам регистрирует SW (риск цикла)");
-  // Все экранные пути реестра лежат и в собранном public/ (иначе 404 после деплоя).
-  const notBuilt = [...docPaths, ...examPaths].filter((p) => !exists("public" + p));
+  // Уроки лежат в public, а экзамены с ключами ответов остаются только на сервере.
+  const notBuilt = docPaths.filter((p) => !exists("public" + p));
   assert.deepEqual(notBuilt.slice(0, 5), [], "в public/ нет файлов реестра: " + notBuilt.slice(0, 5).join(", "));
+  const leakedExams = examPaths.filter((p) => exists("public" + p));
+  assert.deepEqual(leakedExams, [], "экзамены с ответами попали в public: " + leakedExams.slice(0, 5).join(", "));
 });
 
 // ═══ 7. ТРЕВОЖНЫЙ ОТЛИЧНИК ═══
@@ -228,7 +234,8 @@ test("выпускник: путь до сертификата и суперви
   const cd = require("../functions/course-data.json");
   assert.ok(cd.casesRequired >= 1, "порог кейсов обнулён");
   // Функции сервера выдают допуск по принятым разборам (не кнопка в браузере).
-  assert.match(read("functions/index.js"), /supervision/, "серверная логика супервизии исчезла");
+  assert.match(read("functions/academic-service.js"), /async function createAssessment[\s\S]*?acceptedCases/, "серверная логика супервизии исчезла");
+  assert.match(read("functions/index.js"), /onCredentialChanged/, "серверные сертификаты не подключены к уведомлениям");
   note("выпускник", `порог: ${cd.casesRequired} принятых кейсов, порог сдачи ${Math.round(cd.passThreshold * 100)}%`);
 });
 

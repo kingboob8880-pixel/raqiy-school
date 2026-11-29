@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "public");
+const DEV_UNMIGRATED = process.argv.includes("--dev-unmigrated");
 
 /** Что попадает на сайт. Всё остальное — нет. */
 const INCLUDE_DIRS = [
@@ -43,7 +44,10 @@ const INCLUDE_FILES = [
 const EXCLUDE_PATTERNS = [
   /^integration\/README\.md$/,        // внутренняя инструкция
   /^integration\/.*\.rules$/,         // правила доступа — не для браузера
-  /\/\.DS_Store$/,
+  /^content\/exams\//,                 // вопросы и ключи ответов — только в серверном банке
+  /^pages\/js\/quiz-data\.js$/,        // ответы модульных тестов — только в серверном банке
+  /^pages\/js\/exam-loader\.js$/,      // загрузчик публичных exam-файлов больше не нужен
+  /\.DS_Store$/,
   /(^|\/)\.env/,
   /adminsdk/i,                        // ключи сервисного аккаунта
 ];
@@ -87,6 +91,73 @@ for (const f of INCLUDE_FILES) {
   if (!existsSync(src)) { console.warn(`⚠️ нет файла ${f} — пропускаю`); continue; }
   cpSync(src, join(OUT, f));
   copied += 1;
+}
+
+// ── fail-closed проверка платного контента ───────────────────────────────
+function splitBlocks(body) {
+  const blocks = [];
+  let current = [];
+  const flush = () => { if (current.length) { blocks.push(current.join("\n").trim()); current = []; } };
+  for (const line of body.split(/\r?\n/)) {
+    if (/^#{1,6}\s/.test(line) && current.length) flush();
+    if (line.trim() === "") { flush(); continue; }
+    current.push(line);
+  }
+  flush();
+  return blocks.filter(Boolean);
+}
+
+const registry = readFileSync(join(ROOT, "pages/js/modules-data.js"), "utf8");
+const protectedDocs = [...new Set([...registry.matchAll(/doc:\s*"([^"]+)"/g)].map((match) => match[1]))];
+const unmigrated = [];
+for (const doc of protectedDocs) {
+  const file = join(ROOT, doc.slice(1));
+  if (!existsSync(file)) continue;
+  const raw = readFileSync(file, "utf8");
+  const preview = /^preview:\s*true\s*$/m.test(raw);
+  if (!preview) unmigrated.push(doc);
+}
+if (unmigrated.length && !DEV_UNMIGRATED) {
+  console.error(`ОСТАНОВЛЕНО: ${unmigrated.length} платных документов ещё не перенесены в Firestore.`);
+  console.error("Сначала выполните scripts/seed-paid-content.mjs, затем повторите с --apply.");
+  rmSync(OUT, { recursive: true, force: true });
+  process.exit(1);
+}
+if (unmigrated.length) {
+  console.warn(`ВНИМАНИЕ: dev-сборка с ${unmigrated.length} неперенесёнными документами. Так публиковать нельзя.`);
+  // Даже dev-артефакт не должен содержать полный платный текст: случайный
+  // deploy папки public/ иначе снова открыл бы книги без Firestore.
+  for (const doc of unmigrated) {
+    const source = join(ROOT, doc.slice(1));
+    const raw = readFileSync(source, "utf8");
+    const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
+    const front = (match?.[1] || "").replace(/\r?\n?preview:\s*\w+\s*$/m, "");
+    const body = match?.[2] || raw;
+    const blocks = splitBlocks(body);
+    let previewBody = blocks.slice(0, Math.max(1, Math.ceil(blocks.length * 0.12))).join("\n\n").trim();
+    if (previewBody.length > 1200) previewBody = previewBody.slice(0, 1200).replace(/\s+\S*$/, "").trim() + "…";
+    if (!previewBody || previewBody === body.trim()) previewBody = "Отрывок урока. Полный текст открывается после входа и проверки доступа к курсу.";
+    writeFileSync(join(OUT, doc.slice(1)), `---\n${front}\npreview: true\n---\n${previewBody}\n`, "utf8");
+  }
+}
+
+const manifestPath = join(ROOT, "content-migration-manifest.json");
+if (!DEV_UNMIGRATED) {
+  const manifest = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, "utf8")) : {};
+  const missingManifest = protectedDocs.filter((doc) => !manifest[doc]?.fullContentHash || !manifest[doc]?.previewHash);
+  if (missingManifest.length) {
+    console.error(`ОСТАНОВЛЕНО: манифест миграции не покрывает ${missingManifest.length} документов.`);
+    rmSync(OUT, { recursive: true, force: true });
+    process.exit(1);
+  }
+}
+
+const searchIndex = JSON.parse(readFileSync(join(ROOT, "content/search-index.json"), "utf8"));
+const leakedSearchText = (searchIndex.entries || []).filter((entry) => entry.body || entry.content || (entry.text && !Array.isArray(entry.headings)));
+if (leakedSearchText.length) {
+  console.error("ОСТАНОВЛЕНО: search-index содержит текст уроков, а не только заголовки.");
+  rmSync(OUT, { recursive: true, force: true });
+  process.exit(1);
 }
 
 // ── страховка: ищем секреты в том, что собрали ──────────────────────────

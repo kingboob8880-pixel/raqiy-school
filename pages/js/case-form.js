@@ -19,6 +19,84 @@
 /** Сколько случаев нужно сдать для допуска к практике (решение автора). */
 export const CASES_REQUIRED = 3;
 
+export const ROOT_GROUPS = [
+  { id: "sihr", label: "Сихр" },
+  { id: "evil_eye", label: "Сглаз / зависть" },
+  { id: "touch", label: "Касание / джинн" },
+  { id: "emotional", label: "Эмоциональное загрязнение" },
+  { id: "mixed", label: "Смешанное" },
+  { id: "unclear", label: "Неясное" },
+];
+
+export const RUBRIC_COMPONENTS = [
+  { id: "intention", label: "Намерение" },
+  { id: "visualization", label: "Визуализация" },
+  { id: "concentration", label: "Концентрация" },
+  { id: "voice", label: "Голос" },
+  { id: "energy", label: "Энергия" },
+  { id: "will", label: "Воля" },
+  { id: "connectionWithAllah", label: "Связь с Аллахом" },
+  { id: "specification", label: "Спецификация" },
+];
+
+export const CRITICAL_GATES = [
+  { id: "safety", label: "Безопасность" },
+  { id: "readingAccuracy", label: "Точность чтения" },
+  { id: "ethics", label: "Этика" },
+  { id: "truthfulness", label: "Правдивость" },
+];
+
+const protocolField = (key, label, type = "text", extra = "") => `
+  <label>${label}<input type="${type}" data-protocol="${key}" ${extra}></label>`;
+const protocolArea = (key, label) => `
+  <label>${label}<textarea rows="3" data-protocol="${key}"></textarea></label>`;
+const protocolCheck = (key, label) => `
+  <label class="check-line"><input type="checkbox" data-protocol="${key}"> ${label}</label>`;
+
+/** Mentor-only evidence for defenses and observed sessions. Both sections stay
+ * in the DOM so changing assessment type never discards entered protocol data. */
+export function assessmentProtocolHtml(type, translate = (key) => key) {
+  const t = translate;
+  return `<fieldset data-protocol-for="oral_defense" ${type === "oral_defense" ? "" : "hidden"}>
+    <legend>${t("sv.oralProtocol")}</legend>
+    ${protocolField("durationMinutes", t("sv.defenseDuration"), "number", 'min="25" max="30" required')}
+    ${protocolCheck("safety", t("sv.protocolSafety"))}
+    ${protocolArea("reasoning", t("sv.defenseReasoning"))}
+    ${protocolArea("sources", t("sv.defenseSources"))}
+    ${protocolCheck("readingAccuracy", t("sv.protocolReading"))}
+    ${protocolCheck("truthfulness", t("sv.protocolTruthfulness"))}
+    ${protocolArea("automaticFailureFindings", t("sv.automaticFailures"))}
+    ${protocolCheck("codeAcknowledged", t("sv.codeAcknowledged"))}
+  </fieldset>
+  <fieldset data-protocol-for="observed_session" ${type === "observed_session" ? "" : "hidden"}>
+    <legend>${t("sv.observedProtocol")}</legend>
+    ${protocolArea("sequence", t("sv.sessionSequence"))}
+    ${protocolArea("redFlags", t("sv.sessionRedFlags"))}
+    ${protocolArea("completions", t("sv.sessionCompletions"))}
+    ${protocolArea("recommendations", t("sv.sessionRecommendations"))}
+  </fieldset>`;
+}
+
+export function assessmentProtocolPayload(root) {
+  const field = (key) => root.querySelector(`[data-protocol="${key}"]`);
+  const text = (key) => String(field(key)?.value || "").trim();
+  const checked = (key) => field(key)?.checked === true;
+  return {
+    durationMinutes: Number(text("durationMinutes")) || null,
+    safety: checked("safety"),
+    reasoning: text("reasoning"),
+    sources: text("sources"),
+    readingAccuracy: checked("readingAccuracy"),
+    truthfulness: checked("truthfulness"),
+    automaticFailureFindings: text("automaticFailureFindings"),
+    codeAcknowledged: checked("codeAcknowledged"),
+    sequence: text("sequence"),
+    redFlags: text("redFlags"),
+    completions: text("completions"),
+    recommendations: text("recommendations"),
+  };
+}
+
 /** Шаги формы. Порядок — это порядок реального приёма: сначала слова
  *  пациента, только потом ваши выводы. Менять местами нельзя: вывод,
  *  записанный до опроса, и есть та ошибка, которую разбор должен ловить. */
@@ -100,9 +178,9 @@ export function missingFields(fields) {
   return out;
 }
 
-/** Готов ли ученик к допуску: принято нужное число случаев. */
-export function supervisionPassed(student) {
-  return (student?.supervision?.accepted || 0) >= CASES_REQUIRED;
+/** Готов ли ученик к финальному допуску по authoritative профилю. */
+export function supervisionPassed(profile) {
+  return profile?.passport?.[4]?.done === true;
 }
 
 export const CASE_STATUS = {

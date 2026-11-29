@@ -163,6 +163,26 @@
            нажмите «Подробнее» → «Выполнить в любом случае».</p>
       </div>
 
+      <div id="master-section" class="card" style="margin-top: var(--rp-space-6);" hidden>
+        <h2 data-t="dash.masterTitle">Путь мастера</h2>
+        <p class="form-note" data-t="dash.masterNote"></p>
+        <p class="form-note" id="master-status"></p>
+        <form id="master-case-form">
+          <h3 data-t="dash.masterCase"></h3>
+          <select id="master-root" required></select>
+          <textarea id="master-result" rows="3" required data-placeholder-t="dash.masterResult" placeholder="Результат и наблюдения"></textarea>
+          <textarea id="master-details" rows="4" data-placeholder-t="dash.masterDetails" placeholder="Детали без идентификации пациента"></textarea>
+          <label class="check-line"><input type="checkbox" id="master-anonymized" required> <span data-t="dash.masterAnonymized"></span></label>
+          <label class="check-line"><input type="checkbox" id="master-incident"> <span data-t="dash.masterIncident"></span></label>
+          <button class="btn btn-primary btn-sm" type="submit" data-t="dash.masterSubmit"></button>
+        </form>
+      </div>
+
+      <div id="repetition-section" class="card" style="margin-top: var(--rp-space-6);" hidden>
+        <h2 data-t="dash.repetitionTitle">Повторение</h2>
+        <div id="repetition-list"></div>
+      </div>
+
       <div class="chat-head">
         <h2 style="margin: 0;" data-t="dash.mentorChat">Сообщения от наставника</h2>
         <div class="search-field chat-head__search">
@@ -194,20 +214,23 @@
   <div id="site-footer"></div>
 
   <script type="module">
-    import { renderHeader, renderFooter, showToast } from "../js/layout.js?v=42";
-    import { t, getLang, moduleTitle, localLevel } from "../js/i18n.js?v=42";
-    import { watchAuth, getStudentProfile, logout } from "../../integration/auth.js?v=15";
-    import { computeOverallProgress, computeAverageScore, computeStreak, daysSince, watchMessages, markThreadRead, sendMessage, sendMediaMessage, editMessage, deleteMessage, createTelegramLinkCode } from "../../integration/firestore.js?v=29";
+    import { renderHeader, renderFooter, showToast } from "../js/layout.js?v=43";
+    import { t, getLang, moduleTitle, localLevel } from "../js/i18n.js?v=45";
+    import { watchAuth, getStudentProfile, logout } from "../../integration/auth.js?v=16";
+    import { computeOverallProgress, computeAverageScore, computeStreak, daysSince, watchMessages, markThreadRead, sendMessage, sendMediaMessage, editMessage, deleteMessage, createTelegramLinkCode } from "../../integration/firestore.js?v=31";
     import { TELEGRAM_BOT_USERNAME } from "../../integration/firebase-config.js?v=3";
-    import { MODULES, bookKey, findNextLesson, computeLevelBadges, computeModuleProgress, computeAchievements } from "../js/modules-data.js?v=54";
+    import { MODULES, bookKey, findNextLesson, computeLevelBadges, computeModuleProgress, computeAchievements, requiredAssignmentsFor, isModuleUnlocked } from "../js/modules-data.js?v=57";
+    import { getAcademicProfile, getAcademicMasterTrack, getDueAcademicRepetition, submitAcademicMasterCase } from "../../integration/academic.js?v=3";
+    import { ROOT_GROUPS } from "../js/case-form.js?v=3";
     import { withBase } from "../js/base-path.js?v=6";
     import { renderMessages, wireChatForm, scrollToBottom, wireVoicePlayers, wireMessageActions } from "../js/chat-ui.js?v=15";
     import { initCommunityFeed } from "../js/community-feed.js?v=10";
 
     const REVIEW_AFTER_DAYS = 30;
+    const escapeText = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
     function daysSincePassed(passedAt) {
-      if (!passedAt?.toMillis) return null;
-      return Math.floor((Date.now() - passedAt.toMillis()) / (1000 * 60 * 60 * 24));
+      const time = passedAt?.toMillis ? passedAt.toMillis() : Date.parse(passedAt || "");
+      return Number.isFinite(time) ? Math.floor((Date.now() - time) / (1000 * 60 * 60 * 24)) : null;
     }
 
     renderHeader("student");
@@ -245,6 +268,15 @@
         showGateError();
         return;
       }
+      let learning;
+      try { learning = await getAcademicProfile(user.uid); }
+      catch (err) { console.warn("academic profile unavailable", err); showGateError(); return; }
+      document.getElementById("master-root").innerHTML = ROOT_GROUPS.map((group) => `<option value="${group.id}">${group.label}</option>`).join("");
+      try {
+        const [track, due] = await Promise.all([getAcademicMasterTrack(), getDueAcademicRepetition()]);
+        renderMasterTrack(track);
+        renderRepetition(due);
+      } catch (err) { console.warn("master/repetition", err); }
       gate.hidden = true;
       dashboard.hidden = false;
 
@@ -286,13 +318,15 @@
 
       const bookGrid = document.getElementById("book-grid");
       bookGrid.innerHTML = MODULES.map((m) => {
-        const moduleProgress = profile?.progress?.[m.id];
-        const done = moduleProgress?.status === "done";
-        // fullAccess — доступ, выданный автором вручную (2026-07-27).
-        const locked = !profile?.paid && !profile?.fullAccess;
-        const stateLabel = done ? t("dash.passed") : moduleProgress?.status === "in_progress" ? t("dash.inProgressSt") : t("dash.notStartedSt");
+        const moduleProgress = learning?.modules?.[m.id] || {};
+        const done = moduleProgress.done === true;
+        // Content access and academic mastery are independent gates.
+        const locked = !isModuleUnlocked(m.id, learning) || (!profile?.paid && !profile?.fullAccess);
+        const started = moduleProgress.moduleExamPass || (moduleProgress.missingBooks?.length ?? m.lessons.length) < m.lessons.length
+          || (moduleProgress.missingAssignments?.length ?? requiredAssignmentsFor(m).length) < requiredAssignmentsFor(m).length;
+        const stateLabel = done ? t("dash.passed") : started ? t("dash.inProgressSt") : t("dash.notStartedSt");
         const thumb = m.cover ? withBase(m.cover.replace(/\.jpg$/, "-thumb.jpg")) : null;
-        const staleDays = done ? daysSincePassed(moduleProgress?.passedAt) : null;
+        const staleDays = done ? daysSincePassed(learning?.moduleExamPasses?.[m.id]?.passedAt || moduleProgress?.passedAt) : null;
         const needsReview = staleDays !== null && staleDays >= REVIEW_AFTER_DAYS;
         return `
           <a class="book-card ${done ? "book-card--done" : ""} ${locked ? "book-card--locked" : ""}" href="${withBase("/pages/modules/module.html")}?id=${m.id}">
@@ -309,7 +343,7 @@
       // отдельная секция над общим book-grid, только модули с частичным
       // прогрессом, сортировка по убыванию % прохождения.
       const inProgressModules = MODULES
-        .map((m) => ({ m, ...computeModuleProgress(m, profile?.progress) }))
+        .map((m) => ({ m, ...computeModuleProgress(m, learning) }))
         .filter((x) => x.inProgress)
         .sort((a, b) => b.percent - a.percent);
       if (inProgressModules.length) {
@@ -330,7 +364,7 @@
       }
 
       const continueRoot = document.getElementById("continue-card");
-      const next = findNextLesson(profile?.progress);
+      const next = findNextLesson(learning);
       if (next && next.lesson) {
         const cover = next.module.cover ? withBase(next.module.cover) : null;
         continueRoot.innerHTML = `
@@ -357,10 +391,10 @@
           </div>`;
       }
 
-      const overallProgress = computeOverallProgress(profile?.progress);
+      const overallProgress = computeOverallProgress(learning);
       document.getElementById("stat-progress").textContent = overallProgress + "%";
       document.getElementById("stat-progress-bar").style.width = overallProgress + "%";
-      const avg = computeAverageScore(profile?.progress);
+      const avg = computeAverageScore(learning);
       document.getElementById("stat-score").textContent = avg === null ? "—" : avg + "%";
       document.getElementById("stat-streak").textContent = computeStreak(profile?.progress?.activityDates);
       // Выданный вручную доступ — своя подпись, а не «Оплачено»: оплаты не
@@ -368,12 +402,12 @@
       document.getElementById("stat-status").textContent =
         profile?.paid ? t("dash.paid") : profile?.fullAccess ? t("dash.fullAccess") : t("dash.trial");
 
-      document.getElementById("badge-row").innerHTML = computeLevelBadges(profile?.progress).map((b) => `
+      document.getElementById("badge-row").innerHTML = computeLevelBadges(learning).map((b) => `
         <span class="level-badge ${b.complete ? "level-badge--complete" : ""}">${b.complete ? "🏅" : "⏳"} ${b.level} ${b.doneCount}/${b.total}</span>
       `).join("");
 
       // Достижения
-      const achievements = computeAchievements(profile?.progress, profile?.progress?.activityDates);
+      const achievements = computeAchievements(learning, profile?.progress?.activityDates);
       const achGrid = document.getElementById("achievements-grid");
       document.getElementById("achievements-section").hidden = false;
       achGrid.innerHTML = achievements.map((a) => {
@@ -397,15 +431,15 @@
 
         // Собираем баллы по модулям
         const moduleScores = MODULES.map((m) => {
-          const mp = profile?.progress?.[m.id];
-          return { id: m.id, title: moduleTitle(m), score: mp?.quizScore ?? null };
+          const mp = learning?.moduleExamPasses?.[m.id];
+          return { id: m.id, title: moduleTitle(m), score: mp?.score ?? mp?.quizScore ?? null };
         });
         // Собираем баллы по книгам, группируем по модулю
         const bookScoresByModule = MODULES.map((m) => {
           const books = m.lessons.map((l) => {
             const bk = bookKey(l.doc);
-            const bp = profile?.progress?.books?.[bk];
-            return { title: l.title, score: bp?.quizScore ?? null };
+            const bp = learning?.bookPasses?.[bk];
+            return { title: l.title, score: bp?.score ?? bp?.quizScore ?? null };
           }).filter((b) => b.score !== null);
           return { id: m.id, title: moduleTitle(m), books };
         }).filter((g) => g.books.length > 0);
@@ -481,17 +515,47 @@
         }
       }
 
-      // Баннер сертификата — показываем когда наставник выдал вручную или все модули пройдены
-      if (!!profile?.certificateGranted || MODULES.every((m) => profile?.progress?.[m.id]?.status === "done")) {
+      function renderMasterTrack(track) {
+        const section = document.getElementById("master-section");
+        if (!track) return;
+        section.hidden = false;
+        document.getElementById("master-status").textContent = `${t("admin.cases")}: ${track.caseIds?.length || 0}/10 · ${t("admin.reviews")}: ${track.reviewIds?.length || 0}/3 · ${t("admin.incidents")}: ${track.unresolvedIncidents || 0}`;
+      }
+
+      function renderRepetition(items) {
+        const section = document.getElementById("repetition-section");
+        const list = document.getElementById("repetition-list");
+        if (!items?.length) { list.textContent = t("dash.repetitionEmpty"); section.hidden = false; return; }
+        section.hidden = false;
+        list.innerHTML = items.map((item) => `<div class="sv-review__field"><b>${t("dash.repetitionDue")}</b><p class="form-note">${item.sourceType === "knowledge" ? "Знание" : "Практика"} · ${escapeText(item.itemKey)}</p></div>`).join("");
+      }
+
+      document.getElementById("master-case-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        try {
+          await submitAcademicMasterCase({
+            rootGroup: document.getElementById("master-root").value,
+            result: document.getElementById("master-result").value.trim(),
+            details: document.getElementById("master-details").value.trim(),
+            anonymized: document.getElementById("master-anonymized").checked,
+            incident: document.getElementById("master-incident").checked,
+          });
+          const track = await getAcademicMasterTrack();
+          renderMasterTrack(track);
+          event.target.reset();
+        } catch (err) { showToast(err.message); }
+      });
+
+      // Баннер сертификата — только действующий server credential.
+      if (learning?.credentials?.some((item) => ["independent_practitioner", "school_master", "legacy_exception"].includes(item.type))) {
         document.getElementById("cert-banner").hidden = false;
         document.getElementById("cert-banner-link").href = withBase("/pages/certificate/index.html");
       }
 
-      // Rukya Pro — доступ открыт если есть сертификат (ручной или автоматический)
-      // или админ дал доступ вручную через кнопку rukyaProAccess.
-      const allModulesDone = MODULES.every((m) => profile?.progress?.[m.id]?.status === "done");
-      const hasCertificate = !!profile?.certificateGranted || allModulesDone;
-      const hasRukyaProAccess = hasCertificate || !!profile?.rukyaProAccess;
+      // RUKYA Pro — только независимый практик или отдельный ручной commercial grant.
+      // legacy_exception и старый certificateGranted mastery не дают.
+      const hasIndependentCredential = learning?.credentials?.some((item) => item.type === "independent_practitioner");
+      const hasRukyaProAccess = hasIndependentCredential || !!profile?.rukyaProAccess;
       // Блок с программой просто показываем — кнопка теперь обычная ссылка
       // в Telegram, обработчик ей не нужен.
       //
@@ -545,7 +609,8 @@
       const ONBOARDING_KEY = "raqiy-onboarding-dismissed";
       const readFlag = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
       const writeFlag = (k, v) => { try { localStorage.setItem(k, v); } catch { /* приватный режим */ } };
-      const hasAnyProgress = !!profile?.progress && Object.keys(profile.progress).some((k) => k !== "activityDates");
+      const hasAnyProgress = Object.keys(learning?.bookPasses || {}).length > 0
+        || Object.values(learning?.modules || {}).some((module) => module.booksDone || module.assignmentsDone || module.moduleExamPass);
       if (!hasAnyProgress && !readFlag(ONBOARDING_KEY)) {
         const onboardingCard = document.getElementById("onboarding-card");
         onboardingCard.hidden = false;

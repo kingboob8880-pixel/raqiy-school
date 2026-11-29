@@ -23,7 +23,7 @@
 // здесь решается кодом, и если это забыть, бот раздаст платный курс всем.
 // Проверка одна: paid || fullAccess (см. hasFullText).
 const COURSE = require("./course-data.json");
-const { FieldValue, FieldPath } = require("firebase-admin/firestore");
+const { FieldValue } = require("firebase-admin/firestore");
 const { getAuth } = require("firebase-admin/auth");
 
 // Адрес сайта — для ссылок «дочитать в браузере» и для загрузки текстов
@@ -108,12 +108,16 @@ async function findStudent(chatId) {
   const uid = link.data().uid;
   const snap = await deps.db.doc(`students/${uid}`).get();
   if (!snap.exists) return null;
-  return { uid, chatId, state: link.data().state || {}, ...snap.data() };
+  let academicProfile = null;
+  try { academicProfile = await deps.academic.getProfile(uid); } catch (e) { deps.logger.warn("academic profile", e); }
+  const rawState = link.data().state || {};
+  const state = rawState.schemaVersion === "academic-v1" ? rawState : { schemaVersion: "academic-v1", taskLogs: rawState.taskLogs || {} };
+  return { uid, chatId, state, academicProfile, ...snap.data() };
 }
 
 async function setState(chatId, state) {
   await deps.db.doc(`tgUsers/${chatId}`).set(
-    { state, updatedAt: new Date() },
+    { state: { ...state, schemaVersion: "academic-v1" }, updatedAt: new Date() },
     { merge: true },
   );
 }
@@ -125,20 +129,18 @@ function hasFullText(s) {
 }
 
 function isModuleUnlocked(moduleId, s) {
-  if (s.fullAccess) return true;
   if (moduleId <= 1) return true;
-  return s.progress?.[moduleId - 1]?.status === "done";
+  return s.academicProfile?.modules?.[moduleId - 1]?.done === true;
 }
 
 /** Открыто ли упражнение: сдан экзамен его книги (решение автора
  *  2026-07-27). Правило то же, что на сайте — pages/js/assignments-gate.js. */
 function isTaskUnlocked(task, moduleId, s) {
-  if (s.fullAccess) return true;
   if (!isModuleUnlocked(moduleId, s)) return false;
   if (!task.bookKey) return true;
   const lesson = lessonByKey(task.bookKey);
   if (!lesson?.exam) return true;
-  return s.progress?.books?.[task.bookKey]?.status === "done";
+  return s.academicProfile?.bookPasses?.[task.bookKey]?.passedAt != null;
 }
 
 function lessonByKey(key) {
@@ -184,7 +186,7 @@ async function loadLesson(lesson, full) {
     if (snap.exists) body = snap.data().body;
   } catch (e) { deps.logger.warn("content", e); }
 
-  if (!body) {
+  if (!body && !full) {
     try {
       const r = await fetch(`${SITE}${lesson.doc}`);
       if (r.ok) body = await r.text();
@@ -201,33 +203,7 @@ async function loadLesson(lesson, full) {
   return { text: paras.slice(0, keep).join("\n\n"), cut: keep < paras.length };
 }
 
-/** Экзамен из content/exams/*.md — тот же формат, что читает сайт. */
-async function loadExam(path) {
-  const r = await fetch(`${SITE}${path}`);
-  if (!r.ok) return null;
-  const raw = (await r.text()).replace(/^---[\s\S]*?---/, "");
-  const qs = [];
-  let cur = null;
-  for (const line of raw.split(/\r?\n/)) {
-    const q = line.match(/^\s*\d+\.\s+(.+)$/);
-    const o = line.match(/^\s*-\s*\[([ xX])\]\s*(.+)$/);
-    if (q) { cur = { q: q[1].trim(), options: [], correct: -1 }; qs.push(cur); }
-    else if (o && cur) {
-      if (o[1].toLowerCase() === "x") cur.correct = cur.options.length;
-      cur.options.push(o[2].trim());
-    }
-  }
-  return qs.filter((x) => x.options.length >= 2 && x.correct >= 0);
-}
 
-function shuffle(a) {
-  const r = [...a];
-  for (let i = r.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [r[i], r[j]] = [r[j], r[i]];
-  }
-  return r;
-}
 
 // ───────────────────────────────── экраны
 
@@ -246,8 +222,7 @@ const MENU_TG_REGISTERED = [
 ];
 
 async function screenMenu(s) {
-  const done = Object.entries(s.progress || {})
-    .filter(([k, v]) => !["activityDates", "books"].includes(k) && v?.status === "done").length;
+  const done = Object.values(s.academicProfile?.modules || {}).filter((module) => module.done === true).length;
   await send(s.chatId, [
     `<b>Школа рукии</b> — Ассаламу алейкум, ${esc(s.name || "")}`,
     "",
@@ -259,7 +234,7 @@ async function screenMenu(s) {
 async function screenModules(s) {
   const rows = COURSE.modules.map((m) => {
     const open = isModuleUnlocked(m.id, s);
-    const done = s.progress?.[m.id]?.status === "done";
+    const done = s.academicProfile?.modules?.[m.id]?.done === true;
     const mark = done ? "✅" : open ? "▫️" : "🔒";
     return [{ text: `${mark} ${m.id}. ${m.title}`, callback_data: `mod:${m.id}` }];
   });
@@ -279,11 +254,10 @@ async function screenModule(s, moduleId) {
     return;
   }
 
-  const doneKeys = new Set(
-    Object.entries(s.progress?.books || {}).filter(([, v]) => v?.status === "done").map(([k]) => k));
+  const doneKeys = new Set(Object.keys(s.academicProfile?.bookPasses || {}));
   const booksDone = m.lessons.filter((l) => doneKeys.has(l.key)).length;
   const allBooks = booksDone === m.lessons.length;
-  const moduleDone = s.progress?.[m.id]?.status === "done";
+  const moduleDone = s.academicProfile?.modules?.[m.id]?.done === true;
 
   const rows = m.lessons.map((l, li) => [{
     text: `${doneKeys.has(l.key) ? "✅" : "▫️"} ${l.title.slice(0, 55)}`,
@@ -298,10 +272,12 @@ async function screenModule(s, moduleId) {
     rows.unshift([{ text: `▶️ Продолжить: ${m.lessons[nextIdx].title.slice(0, 40)}`, callback_data: `les:${mi}:${nextIdx}` }]);
   }
 
-  // Тест модуля — то, что закрывает модуль и открывает следующий.
+  // Тест модуля открывается после книг и обязательных заданий.
+  const gate = s.academicProfile?.modules?.[m.id];
+  const assignmentsDone = gate?.assignmentsDone === true;
   if (!moduleDone && (COURSE.quizzes?.[m.id] || []).length) {
     rows.push([{
-      text: allBooks ? "📝 Сдать тест модуля" : `📝 Тест модуля (осталось книг: ${m.lessons.length - booksDone})`,
+      text: allBooks && assignmentsDone ? "📝 Сдать тест модуля" : `📝 Тест модуля (книги: ${booksDone}/${m.lessons.length}, задания: ${assignmentsDone ? "готовы" : "остались"})`,
       callback_data: `mex:${m.id}`,
     }]);
   }
@@ -315,9 +291,9 @@ async function screenModule(s, moduleId) {
     `${esc(m.level)} · книг: ${booksDone} из ${m.lessons.length}`,
     moduleDone
       ? "\n✅ Модуль сдан."
-      : allBooks
-        ? "\nВсе книги пройдены. Остался тест модуля — он открывает следующий."
-        : "\nЧитайте книги и сдавайте их экзамены. Когда пройдёте все — откроется тест модуля.",
+      : allBooks && assignmentsDone
+        ? "\nКниги и задания пройдены. Остался тест модуля — он открывает следующий."
+        : "\nЧитайте книги, сдавайте экзамены и закрывайте задания. Затем откроется тест модуля.",
   ].join("\n");
   await send(s.chatId, head, rows);
 }
@@ -388,17 +364,13 @@ async function examStart(s, mi, li) {
     await send(s.chatId, "Экзамен открыт тем, у кого открыт полный текст книги.");
     return;
   }
-  const qs = await loadExam(l.exam);
-  if (!qs?.length) { await send(s.chatId, "Экзамен пока недоступен."); return; }
-
-  // Перемешиваем и вопросы, и варианты — как на сайте.
-  const prepared = shuffle(qs).map((q) => {
-    const idx = shuffle(q.options.map((_, i) => i));
-    return { q: q.q, options: idx.map((i) => q.options[i]), correct: idx.indexOf(q.correct) };
-  });
-  await setState(s.chatId, { exam: { key: l.key, mi, li, qs: prepared, i: 0, right: 0 } });
-  await send(s.chatId, `<b>Экзамен: ${esc(l.title)}</b>\nВопросов: ${prepared.length}. Порог — ${Math.round(COURSE.passThreshold * 100)}%.`);
-  await examQuestion(s.chatId, { qs: prepared, i: 0 });
+  try {
+    const attempt = await deps.academic.startExam(s.uid, { kind: "book", targetId: l.exam, requestId: `tg:${s.chatId}:${l.exam}` });
+    const exam = { attemptId: attempt.attemptId, key: l.key, mi, li, qs: attempt.questions, i: 0, answers: {} };
+    await setState(s.chatId, { exam });
+    await send(s.chatId, `<b>Экзамен: ${esc(l.title)}</b>\nВопросов: ${attempt.questions.length}. Порог — ${Math.round(COURSE.passThreshold * 100)}%.`);
+    await examQuestion(s.chatId, exam);
+  } catch (error) { await send(s.chatId, esc(error.message)); }
 }
 
 /** Тест МОДУЛЯ — тот самый, что закрывает модуль и открывает следующий.
@@ -418,159 +390,79 @@ async function moduleExamStart(s, moduleId) {
   }
   if (!isModuleUnlocked(moduleId, s)) { await screenModule(s, moduleId); return; }
 
-  const prepared = shuffle(bank).map((q) => {
-    const idx = shuffle(q.options.map((_, i) => i));
-    return { q: q.q, options: idx.map((i) => q.options[i]), correct: idx.indexOf(q.correct) };
-  });
-  await setState(s.chatId, { mexam: { moduleId, qs: prepared, i: 0, right: 0 } });
-  await send(s.chatId, [
-    `<b>Тест Модуля ${moduleId}. ${esc(m.title)}</b>`,
-    `Вопросов: ${prepared.length}. Порог — ${Math.round(COURSE.passThreshold * 100)}%.`,
-    "",
-    "Сдадите — модуль закроется, откроется следующий и его упражнения.",
-  ].join("\n"));
-  await examQuestion(s.chatId, prepared[0] ? { qs: prepared, i: 0 } : null);
+  try {
+    const attempt = await deps.academic.startExam(s.uid, { kind: "module", targetId: String(moduleId), requestId: `tg:${s.chatId}:module:${moduleId}` });
+    const exam = { attemptId: attempt.attemptId, moduleId, qs: attempt.questions, i: 0, answers: {} };
+    await setState(s.chatId, { mexam: exam });
+    await send(s.chatId, [
+      `<b>Тест Модуля ${moduleId}. ${esc(m.title)}</b>`,
+      `Вопросов: ${attempt.questions.length}. Порог — ${Math.round(COURSE.passThreshold * 100)}%.`,
+      "",
+      "Сдадите — модуль закроется, откроется следующий и его упражнения.",
+    ].join("\n"));
+    await examQuestion(s.chatId, exam);
+  } catch (error) { await send(s.chatId, esc(error.message)); }
 }
 
 async function moduleExamAnswer(s, choice) {
   const ex = s.state?.mexam;
   if (!ex) return;
   const q = ex.qs[ex.i];
-  const ok = choice === q.correct;
-  if (ok) ex.right += 1;
-
-  await send(s.chatId, ok
-    ? "✅ Верно."
-    : `❌ Неверно. Правильный ответ: <b>${LETTERS[q.correct]}</b>. ${esc(q.options[q.correct])}`);
-
+  ex.answers[q.id] = q.options[choice].id;
   ex.i += 1;
   if (ex.i < ex.qs.length) {
     await setState(s.chatId, { mexam: ex });
     await examQuestion(s.chatId, ex);
     return;
   }
-
-  const ratio = ex.right / ex.qs.length;
-  const passed = ratio >= COURSE.passThreshold;
-  const upd = {
-    [`progress.${ex.moduleId}.quizScore`]: ratio,
-    [`progress.${ex.moduleId}.status`]: passed ? "done" : "in_progress",
-    lastSeenAt: new Date(),
-    "progress.activityDates": FieldValue.arrayUnion(todayKey()),
-  };
-  if (passed) upd[`progress.${ex.moduleId}.passedAt`] = new Date();
-  await deps.db.doc(`students/${s.uid}`).update(upd);
-  await setState(s.chatId, {});
-
-  const m = COURSE.modules.find((x) => x.id === ex.moduleId);
-  const next = COURSE.modules.find((x) => x.id === ex.moduleId + 1);
-
-  if (!passed) {
-    await send(s.chatId, [
-      "📖 <b>Тест модуля не сдан</b>",
-      `Результат: <b>${Math.round(ratio * 100)}%</b> (${ex.right} из ${ex.qs.length})`,
-      "",
-      `Нужно ${Math.round(COURSE.passThreshold * 100)}%. Перечитайте книги модуля и попробуйте снова — это не потеря, а вторая попытка понять.`,
-    ].join("\n"), [
-      [{ text: "🔁 Пересдать", callback_data: `mex:${ex.moduleId}` }],
-      [{ text: "‹ К модулю", callback_data: `mod:${ex.moduleId}` }],
-    ]);
-    return;
-  }
-
-  // Сдал — говорим прямо, что именно открылось. Иначе человек не понимает,
-  // что дальше, и ждёт от бота следующего шага.
-  const openedTasks = (COURSE.assignments[ex.moduleId + 1] || []).length;
-  const rows = [];
-  if (next) {
-    rows.push([{ text: `▶️ Открыть Модуль ${next.id}. ${next.title.slice(0, 35)}`, callback_data: `mod:${next.id}` }]);
-    if (openedTasks) rows.push([{ text: "🏋 Упражнения", callback_data: "pr" }]);
-  }
-  rows.push([{ text: "📊 Мой прогресс", callback_data: "prog" }, { text: "Меню", callback_data: "m" }]);
-
-  await send(s.chatId, [
-    `🎉 <b>Модуль ${ex.moduleId} сдан!</b>`,
-    `${esc(m.title)} — <b>${Math.round(ratio * 100)}%</b>`,
-    "",
-    next
-      ? `Открыт <b>Модуль ${next.id}. ${esc(next.title)}</b>${openedTasks ? " и его упражнения" : ""}.`
-      : "Это был последний модуль курса. الحمد لله",
-  ].join("\n"), rows);
+  try {
+    const outcome = await deps.academic.submitExam(s.uid, { attemptId: ex.attemptId, answers: ex.answers, requestId: `tg-submit:${ex.attemptId}` });
+    await setState(s.chatId, {});
+    const result = outcome.result;
+    const m = COURSE.modules.find((x) => x.id === ex.moduleId);
+    const next = COURSE.modules.find((x) => x.id === ex.moduleId + 1);
+    const rows = [[{ text: result.passed ? "📊 Мой прогресс" : "🔁 Пересдать", callback_data: result.passed ? "prog" : `mex:${ex.moduleId}` }], [{ text: "‹ К модулю", callback_data: `mod:${ex.moduleId}` }], [{ text: "Меню", callback_data: "m" }]];
+    if (result.passed && next) rows.unshift([{ text: `▶️ Модуль ${next.id}`, callback_data: `mod:${next.id}` }]);
+    await send(s.chatId, [result.passed ? `🎉 <b>Модуль ${ex.moduleId} сдан</b>` : "📖 <b>Тест модуля не сдан</b>", `${esc(m.title)}`, `Результат: <b>${Math.round(result.ratio * 100)}%</b> (${result.correctCount} из ${result.total})`, result.criticalFailures.length ? `Обязательные вопросы безопасности: ${result.criticalFailures.length}` : ""].filter(Boolean).join("\n"), rows);
+  } catch (error) { await send(s.chatId, esc(error.message)); }
 }
 
 const LETTERS = ["А", "Б", "В", "Г", "Д", "Е"];
 
 async function examQuestion(chatId, ex) {
   const q = ex.qs[ex.i];
-  const rows = q.options.map((o, i) => [{ text: `${LETTERS[i]}. ${o.slice(0, 60)}`, callback_data: `ea:${i}` }]);
+  const rows = q.options.map((option, index) => [{ text: `${LETTERS[index]}. ${option.text.slice(0, 60)}`, callback_data: `ea:${index}` }]);
   await send(chatId, `<b>Вопрос ${ex.i + 1} из ${ex.qs.length}</b>\n\n${esc(q.q)}\n\n` +
-    q.options.map((o, i) => `<b>${LETTERS[i]}.</b> ${esc(o)}`).join("\n\n"), rows);
+    q.options.map((option, index) => `<b>${LETTERS[index]}.</b> ${esc(option.text)}`).join("\n\n"), rows);
 }
 
 async function examAnswer(s, choice) {
   const ex = s.state?.exam;
   if (!ex) return;
   const q = ex.qs[ex.i];
-  const ok = choice === q.correct;
-  if (ok) ex.right += 1;
-
-  await send(s.chatId, ok
-    ? "✅ Верно."
-    : `❌ Неверно. Правильный ответ: <b>${LETTERS[q.correct]}</b>. ${esc(q.options[q.correct])}`);
-
+  ex.answers[q.id] = q.options[choice].id;
   ex.i += 1;
   if (ex.i < ex.qs.length) {
     await setState(s.chatId, { exam: ex });
     await examQuestion(s.chatId, ex);
     return;
   }
-
-  // Результат — пишем в тот же прогресс, что и сайт.
-  const ratio = ex.right / ex.qs.length;
-  const passed = ratio >= COURSE.passThreshold;
-  const upd = {
-    [`progress.books.${ex.key}.quizScore`]: ratio,
-    [`progress.books.${ex.key}.status`]: passed ? "done" : "in_progress",
-    lastSeenAt: new Date(),
-    "progress.activityDates": FieldValue.arrayUnion(todayKey()),
-  };
-  if (passed) upd[`progress.books.${ex.key}.passedAt`] = new Date();
-  await deps.db.doc(`students/${s.uid}`).update(upd);
-  await setState(s.chatId, {});
-
-  const m = COURSE.modules[ex.mi];
-  const l = m.lessons[ex.li];
-  const rows = [];
-  const tasks = (COURSE.assignments[m.id] || []).filter((a) => a.bookKey === ex.key);
-  if (passed && tasks.length) rows.push([{ text: "🏋 К упражнению", callback_data: `t:${tasks[0].id}` }]);
-
-  // Была ли это последняя книга модуля? Тогда сразу зовём на тест модуля —
-  // иначе человек закрывает бота, не поняв, что модуль почти пройден.
-  let lastOfModule = false;
-  if (passed) {
-    const fresh = await deps.db.doc(`students/${s.uid}`).get();
-    const books = fresh.exists ? (fresh.data().progress?.books || {}) : {};
-    lastOfModule = m.lessons.every((l) => books[l.key]?.status === "done");
-    if (lastOfModule && fresh.data().progress?.[m.id]?.status !== "done") {
-      rows.push([{ text: "📝 Сдать тест модуля", callback_data: `mex:${m.id}` }]);
-    } else if (!lastOfModule) {
-      const nextIdx = m.lessons.findIndex((l) => books[l.key]?.status !== "done");
-      if (nextIdx >= 0) {
-        rows.push([{ text: `▶️ Следующая книга: ${m.lessons[nextIdx].title.slice(0, 35)}`, callback_data: `les:${ex.mi}:${nextIdx}` }]);
-      }
-    }
-  }
-
-  if (!passed) rows.push([{ text: "🔁 Пересдать", callback_data: `ex:${ex.mi}:${ex.li}` }]);
-  rows.push([{ text: "‹ К урокам", callback_data: `mod:${m.id}` }, { text: "Меню", callback_data: "m" }]);
-
-  await send(s.chatId, [
-    passed ? "🎉 <b>Экзамен сдан</b>" : "📖 <b>Экзамен не сдан</b>",
-    `${esc(l.title)}`,
-    `Результат: <b>${Math.round(ratio * 100)}%</b> (${ex.right} из ${ex.qs.length})`,
-    passed ? "" : `Нужно ${Math.round(COURSE.passThreshold * 100)}%. Перечитайте книгу и попробуйте снова — это не потеря, а вторая попытка понять.`,
-    passed && lastOfModule ? "\n<b>Все книги модуля пройдены.</b> Остался тест модуля — он открывает следующий." : "",
-  ].filter(Boolean).join("\n"), rows);
+  try {
+    const outcome = await deps.academic.submitExam(s.uid, { attemptId: ex.attemptId, answers: ex.answers, requestId: `tg-submit:${ex.attemptId}` });
+    await setState(s.chatId, {});
+    const result = outcome.result;
+    const m = COURSE.modules[ex.mi];
+    const l = m.lessons[ex.li];
+    const rows = [];
+    const tasks = (COURSE.assignments[m.id] || []).filter((assignment) => assignment.bookKey === ex.key);
+    if (result.passed && tasks.length) rows.push([{ text: "🏋 К упражнению", callback_data: `t:${tasks[0].id}` }]);
+    const fresh = await findStudent(s.chatId);
+    const gate = fresh?.academicProfile?.modules?.[m.id];
+    if (result.passed && gate?.booksDone && gate?.assignmentsDone && !gate?.moduleExamPass) rows.push([{ text: "📝 Сдать тест модуля", callback_data: `mex:${m.id}` }]);
+    if (!result.passed) rows.push([{ text: "🔁 Пересдать", callback_data: `ex:${ex.mi}:${ex.li}` }]);
+    rows.push([{ text: "‹ К урокам", callback_data: `mod:${m.id}` }, { text: "Меню", callback_data: "m" }]);
+    await send(s.chatId, [result.passed ? "🎉 <b>Экзамен сдан</b>" : "📖 <b>Экзамен не сдан</b>", `${esc(l.title)}`, `Результат: <b>${Math.round(result.ratio * 100)}%</b> (${result.correctCount} из ${result.total})`, result.criticalFailures.length ? `Обязательные вопросы безопасности: ${result.criticalFailures.length}` : ""].filter(Boolean).join("\n"), rows);
+  } catch (error) { await send(s.chatId, esc(error.message)); }
 }
 
 // ───────────────────────────────── упражнения
@@ -582,7 +474,7 @@ async function screenPractice(s) {
     for (const a of COURSE.assignments[m.id] || []) {
       if (!isTaskUnlocked(a, m.id, s)) continue;
       open += 1;
-      const done = (s.progress?.[m.id]?.doneAssignments || []).includes(a.id);
+      const done = !!s.academicProfile?.assignmentPasses?.[a.id];
       if (rows.length < 20) rows.push([{ text: `${done ? "✅" : "▫️"} ${a.title.slice(0, 55)}`, callback_data: `t:${a.id}` }]);
     }
   }
@@ -606,8 +498,9 @@ async function screenTask(s, id) {
     return;
   }
 
-  const log = s.progress?.[moduleId]?.log?.[a.id] || {};
-  const done = (s.progress?.[moduleId]?.doneAssignments || []).includes(a.id);
+  const log = s.state?.taskLogs?.[a.id] || {};
+  const submission = s.academicProfile?.assignmentSubmissions?.[a.id];
+  const done = !!s.academicProfile?.assignmentPasses?.[a.id];
   const step = Number(log.step || 0);
 
   const out = [
@@ -654,58 +547,44 @@ async function screenTask(s, id) {
     rows.push([{ text: marked ? "↩ Снять отметку за сегодня" : "📅 Отметить сегодня", callback_data: `td:${a.id}` }]);
   }
   rows.push([{ text: "✍️ Записать наблюдение", callback_data: `tn:${a.id}` }]);
-  rows.push(done
-    ? [{ text: "✅ Выполнено — снять", callback_data: `tu:${a.id}` }]
-    : [{ text: "Выполнил", callback_data: `tdone:${a.id}` }]);
+  rows.push(submission?.status === "submitted"
+    ? [{ text: "⏳ На проверке", callback_data: `t:${a.id}` }]
+    : [{ text: done ? "✍️ Исправить и отправить" : "Выполнил", callback_data: `tdone:${a.id}` }]);
   rows.push([{ text: "‹ Практика", callback_data: "pr" }, { text: "Меню", callback_data: "m" }]);
 
   await sendLong(s.chatId, out.join("\n"), rows);
-}
-
-/** Путь к журналу упражнения. Идентификаторы содержат дефис («m1-8»), а в
- *  строковом пути Firestore дефис — часть имени только внутри обратных
- *  кавычек. FieldPath принимает сегменты списком и ничего не разбирает. */
-function logPath(moduleId, id, leaf) {
-  return new FieldPath("progress", String(moduleId), "log", id, leaf);
 }
 
 async function taskAction(s, action, id) {
   const found = taskById(id);
   if (!found) return;
   const { task: a, moduleId } = found;
-  // Замок проверяем и здесь, а не только на экране: идентификатор
-  // упражнения виден в кнопке, и нажать по нему можно из старого
-  // сообщения, когда экран уже говорил «закрыто».
   if (!isTaskUnlocked(a, moduleId, s)) return screenTask(s, id);
-  const ref = deps.db.doc(`students/${s.uid}`);
-  const log = s.progress?.[moduleId]?.log?.[a.id] || {};
+  const logs = { ...(s.state?.taskLogs || {}) };
+  const log = { ...(logs[id] || {}) };
 
-  if (action === "ts") {
-    await ref.update(logPath(moduleId, id, "step"), Number(log.step || 0) + 1);
-  } else if (action === "tc") {
-    await ref.update(logPath(moduleId, id, "count"), Number(log.count || 0) + 1);
-  } else if (action === "tcr") {
-    await ref.update(logPath(moduleId, id, "count"), 0);
-  } else if (action === "td") {
-    const has = (log.days || []).includes(todayKey());
-    await ref.update(
-      logPath(moduleId, id, "days"), has ? FieldValue.arrayRemove(todayKey()) : FieldValue.arrayUnion(todayKey()),
-      "progress.activityDates", FieldValue.arrayUnion(todayKey()),
-      "lastSeenAt", new Date(),
-    );
+  if (action === "ts") log.step = Number(log.step || 0) + 1;
+  else if (action === "tc") log.count = Number(log.count || 0) + 1;
+  else if (action === "tcr") log.count = 0;
+  else if (action === "td") {
+    const days = Array.isArray(log.days) ? [...log.days] : [];
+    log.days = days.includes(todayKey()) ? days.filter((day) => day !== todayKey()) : [...days, todayKey()];
   } else if (action === "tdone") {
-    await ref.update({
-      [`progress.${moduleId}.doneAssignments`]: FieldValue.arrayUnion(id),
-      "progress.activityDates": FieldValue.arrayUnion(todayKey()),
-      lastSeenAt: new Date(),
-    });
-  } else if (action === "tu") {
-    await ref.update({
-      [`progress.${moduleId}.doneAssignments`]: FieldValue.arrayRemove(id),
-      [`progress.${moduleId}.answeredAssignments`]: FieldValue.arrayRemove(id),
-    });
+    try {
+      await deps.academic.submitAssignment(s.uid, {
+        assignmentId: id,
+        response: (log.notes || []).map((note) => note.text).join("\n") || a.check || "Задание выполнено",
+        payload: { step: log.step || 0, count: log.count || 0, target: log.target || a.counter?.targets?.[0] || 0, days: log.days || [], notes: log.notes || [], allahAnswered: false },
+        requestId: `tg:${s.chatId}:${id}:${Date.now()}`,
+      });
+      await setState(s.chatId, {});
+    } catch (error) { await send(s.chatId, esc(error.message)); }
+    const fresh = await findStudent(s.chatId);
+    return fresh ? screenTask(fresh, id) : null;
   }
 
+  logs[id] = log;
+  await setState(s.chatId, { ...s.state, taskLogs: logs });
   const fresh = await findStudent(s.chatId);
   if (fresh) await screenTask(fresh, id);
 }
@@ -713,14 +592,13 @@ async function taskAction(s, action, id) {
 // ───────────────────────────────── прогресс и «сегодня»
 
 async function screenProgress(s) {
-  const pr = s.progress || {};
-  const modsDone = COURSE.modules.filter((m) => pr[m.id]?.status === "done").length;
+  const pr = s.academicProfile || {};
+  const modsDone = Object.values(pr.modules || {}).filter((module) => module.done).length;
   const booksTotal = COURSE.modules.reduce((n, m) => n + m.lessons.length, 0);
-  const booksDone = Object.values(pr.books || {}).filter((b) => b?.status === "done").length;
-  let tasksDone = 0;
-  for (const m of COURSE.modules) tasksDone += (pr[m.id]?.doneAssignments || []).length;
+  const booksDone = Object.keys(pr.bookPasses || {}).length;
+  const tasksDone = Object.keys(pr.assignmentPasses || {}).length;
 
-  const scores = Object.values(pr.books || {}).map((b) => b?.quizScore).filter((x) => typeof x === "number");
+  const scores = [...Object.values(pr.bookPasses || {}).map((item) => item.score), ...Object.values(pr.moduleExamPasses || {}).map((item) => item.score)].filter((x) => typeof x === "number");
   const avg = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length * 100) : null;
 
   await send(s.chatId, [
@@ -730,7 +608,7 @@ async function screenProgress(s) {
     `Упражнения: <b>${tasksDone}</b>`,
     avg === null ? "" : `Средний балл: <b>${avg}%</b>`,
     "", hasFullText(s) ? "Доступ: полный" : "Доступ: вводные отрывки",
-    `Супервизия: ${(s.supervision?.accepted || 0)} из ${COURSE.casesRequired || 3} разборов принято`,
+    `Паспорт: ступень ${pr.stage || 0} · Супервизия: ${pr.passportCounters?.acceptedCases || 0} из ${COURSE.casesRequired || 3} разборов принято`,
   ].filter(Boolean).join("\n"), [
     [{ text: "🎓 Супервизия", callback_data: "sv" }],
     [{ text: "‹ Меню", callback_data: "m" }],
@@ -745,8 +623,8 @@ function todayTasks(s) {
   for (const m of COURSE.modules) {
     for (const a of COURSE.assignments[m.id] || []) {
       if (!a.days) continue;
-      if ((s.progress?.[m.id]?.doneAssignments || []).includes(a.id)) continue;
-      const log = s.progress?.[m.id]?.log?.[a.id] || {};
+      if (s.academicProfile?.assignmentPasses?.[a.id]) continue;
+      const log = s.state?.taskLogs?.[a.id] || {};
       if (!log.days?.length) continue;
       if (log.days.includes(todayKey())) continue;
       out.push({ a, streak: streakOf(log.days) });
@@ -795,13 +673,13 @@ async function loadCases(uid) {
 async function screenSupervision(s) {
   const need = COURSE.casesRequired || 3;
   const cases = await loadCases(s.uid);
-  const accepted = cases.filter((c) => c.status === "accepted").length;
-  const passed = accepted >= need;
+  const accepted = cases.filter((c) => c.status === "accepted" && c.legacyUnverified !== true).length;
+  const passed = s.academicProfile?.passport?.[4]?.done === true;
 
   // Супервизия — финал курса. Пускать в неё раньше времени значит
   // приглашать разбирать случаи того, кто ещё не прошёл диагностику.
-  const modulesDone = COURSE.modules.filter((m) => s.progress?.[m.id]?.status === "done").length;
-  const ready = s.fullAccess || modulesDone >= COURSE.modules.length - 1;
+  const modulesDone = Object.values(s.academicProfile?.modules || {}).filter((module) => module.done).length;
+  const ready = s.academicProfile?.passport?.[3]?.done === true;
 
   const out = [
     "<b>🎓 Супервизия — допуск к практике</b>", "",
@@ -839,10 +717,8 @@ async function caseNew(s) {
   const cases = await loadCases(s.uid);
   if (cases.length >= need && cases.every((c) => c.status === "accepted")) { await screenSupervision(s); return; }
 
-  const n = cases.length + 1;
-  const ref = deps.db.collection(`students/${s.uid}/cases`).doc();
-  await ref.set({ n, status: "draft", fields: {}, createdAt: new Date() });
-  await caseAsk(s, ref.id, 0);
+  const result = await deps.academic.saveCase(s.uid, { fields: {}, rootGroup: "unclear", submit: false });
+  await caseAsk(s, result.caseId, 0);
 }
 
 /** Один шаг формы. Вопрос и подсказка идут вместе: подсказка здесь не
@@ -869,10 +745,11 @@ async function caseAnswer(s, caseId, idx, text) {
     await send(s.chatId, `Слишком коротко — нужно хотя бы ${f.min} знаков. Наставник должен понять случай, не переспрашивая.\n\nНапишите подробнее.`);
     return;
   }
-  await deps.db.doc(`students/${s.uid}/cases/${caseId}`).update({
-    [`fields.${f.key}`]: v.slice(0, 4000),
-    updatedAt: new Date(),
-  });
+  const snap = await deps.db.doc(`students/${s.uid}/cases/${caseId}`).get();
+  if (!snap.exists) return;
+  const current = snap.data();
+  const fields = { ...(current.fields || {}), [f.key]: v.slice(0, 4000) };
+  await deps.academic.saveCase(s.uid, { caseId, fields, rootGroup: current.rootGroup, submit: false });
   await caseAsk(s, caseId, idx + 1);
 }
 
@@ -918,7 +795,7 @@ async function caseSubmit(s, caseId) {
   const missing = COURSE.caseFields.filter((f) => String(c.fields?.[f.key] || "").trim().length < f.min);
   if (missing.length) { await send(s.chatId, "Ещё не всё заполнено."); return caseReview(s, caseId); }
 
-  await ref.update({ status: "submitted", submittedAt: new Date() });
+  await deps.academic.saveCase(s.uid, { caseId, fields: c.fields, rootGroup: c.rootGroup, submit: true });
   await send(s.chatId, [
     `📨 Случай ${c.n} отправлен наставнику.`, "",
     "Он прочитает и ответит: примет или вернёт с замечанием. Ответ придёт сюда.",
@@ -969,13 +846,11 @@ async function saveMentorQuestion(s, text) {
 async function saveObservation(s, id, text) {
   const found = taskById(id);
   if (!found) return;
-  await deps.db.doc(`students/${s.uid}`).update(
-    logPath(found.moduleId, id, "notes"),
-    FieldValue.arrayUnion({ d: todayKey(), text: String(text).slice(0, 1000) }),
-    "progress.activityDates", FieldValue.arrayUnion(todayKey()),
-    "lastSeenAt", new Date(),
-  );
-  await setState(s.chatId, {});
+  const logs = { ...(s.state?.taskLogs || {}) };
+  const log = { ...(logs[id] || {}) };
+  log.notes = [...(log.notes || []), { d: todayKey(), text: String(text).slice(0, 1000) }];
+  logs[id] = log;
+  await setState(s.chatId, { ...s.state, awaiting: null, taskLogs: logs });
   await send(s.chatId, "Записано.");
   const fresh = await findStudent(s.chatId);
   if (fresh) await screenTask(fresh, id);

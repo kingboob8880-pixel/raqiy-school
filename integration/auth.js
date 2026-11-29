@@ -11,10 +11,10 @@ import {
   browserLocalPersistence,
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 import { doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
-import { auth, db } from "./firebase-init.js?v=2";
+import { auth, db } from "./firebase-init.js?v=3";
 // Сообщения об ошибках входа берутся из общего словаря — чтобы они были
 // на языке, который человек выбрал в шапке.
-import { t } from "../pages/js/i18n.js?v=42";
+import { t } from "../pages/js/i18n.js?v=45";
 
 /** «Запомнить меня» — вход сохраняется между запусками браузера, пока
  *  человек сам не нажмёт «Выйти» (запрос автора, 2026-07-25: приходилось
@@ -92,7 +92,13 @@ export function watchAuth(callback) {
 
 export async function isAdmin(uid) {
   const snap = await getDoc(doc(db, "admins", uid));
-  return snap.exists();
+  return snap.exists;
+}
+
+export async function isStaff(uid) {
+  if (await isAdmin(uid)) return true;
+  const snap = await getDoc(doc(db, "staff", uid));
+  return snap.exists && snap.data().active === true;
 }
 
 export async function getStudentProfile(uid) {
@@ -101,11 +107,12 @@ export async function getStudentProfile(uid) {
 }
 
 /**
- * Возвращает 'admin' | 'student-unpaid' | 'student-paid'.
+ * Возвращает 'admin' | 'staff' | 'student-unpaid' | 'student-paid'.
  * Используется страницами дашборда, чтобы решить, какой экран показывать.
  */
 export async function resolveRole(user) {
   if (await isAdmin(user.uid)) return "admin";
+  if (await isStaff(user.uid)) return "staff";
   const profile = await getStudentProfile(user.uid);
   if (!profile) return "student-unpaid";
   return profile.paid ? "student-paid" : "student-unpaid";

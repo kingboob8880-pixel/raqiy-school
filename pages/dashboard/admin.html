@@ -10,6 +10,7 @@
 <style>
   .toggle { display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; }
   .silent-flag { color: var(--rp-status-danger); font-weight: 700; }
+  body[data-role="staff"] .school-only { display: none !important; }
 </style>
 </head>
 <body data-zone="admin">
@@ -24,7 +25,7 @@
           <p class="dash-hero__eyebrow" data-t="admin.schoolTitle">Онлайн-школа рукии</p>
           <h1 data-t="admin.dashboard">Кабинет администратора</h1>
         </div>
-        <a class="btn btn-primary dash-hero__cta" href="chat.html">
+        <a class="btn btn-primary dash-hero__cta school-only" href="chat.html">
           💬 <span data-t="chat.messenger">Переписка</span><span id="admin-unread-total" class="unread-badge" hidden></span>
         </a>
       </div>
@@ -42,6 +43,28 @@
       </div>
 
       <div class="card" style="margin-bottom: var(--rp-space-5);">
+        <h2 data-t="admin.reviewQueue">Очередь проверки</h2>
+        <div id="academic-queue"></div>
+      </div>
+
+      <div class="card" style="margin-bottom: var(--rp-space-5);">
+        <h2 data-t="admin.academic">Академический профиль</h2>
+        <div class="form-inline">
+          <select id="academic-student" aria-label="Выберите ученика"></select>
+          <button class="btn btn-primary btn-sm" id="academic-open" type="button" data-t="admin.openProfile">Открыть профиль</button>
+          <a class="btn btn-outline btn-sm" href="../supervision/index.html" data-t="admin.openSupervision">Открыть супервизию</a>
+        </div>
+        <div id="academic-panel" style="margin-top:var(--rp-space-4);"></div>
+      </div>
+
+      <div class="card" style="margin-bottom: var(--rp-space-5);">
+        <h2 data-t="admin.calibration">Калибровка наставника</h2>
+        <p class="form-note" id="calibration-status"></p>
+        <div class="form-inline"><input class="text-input" id="calibration-set" placeholder="ID набора"><button class="btn btn-outline btn-sm" id="calibration-save" type="button" data-t="admin.saveReference">Сохранить эталон</button><button class="btn btn-primary btn-sm" id="calibration-submit" type="button" data-t="admin.submitCalibration">Проверить себя по эталону</button></div>
+        <div id="calibration-fields"></div>
+      </div>
+
+      <div class="card school-only" style="margin-bottom: var(--rp-space-5);">
         <h3 data-t="admin.broadcast">Массовая рассылка</h3>
         <form id="broadcast-form" class="form-inline">
           <input type="text" id="broadcast-text" class="text-input" aria-label="Текст рассылки всем ученикам" placeholder="Сообщение всем ученикам…">
@@ -64,7 +87,7 @@
         <div class="table-scroll">
           <table class="data-table">
             <thead>
-              <tr><th data-t="admin.name">Имя</th><th data-t="admin.email">Email</th><th data-t="admin.progress">Прогресс</th><th data-t="admin.score">Балл</th><th data-t="admin.silent">Молчит</th><th data-t="admin.paidCol">Оплачено</th><th data-t="admin.certCol">Сертификат</th><th data-t="admin.proCol">Rukya Pro</th><th data-t="admin.fullCol">Всё открыто</th><th></th></tr>
+              <tr><th data-t="admin.name">Имя</th><th data-t="admin.email">Email</th><th data-t="admin.progress">Прогресс</th><th data-t="admin.score">Балл</th><th data-t="admin.silent">Молчит</th><th class="school-only" data-t="admin.paidCol">Оплачено</th><th data-t="admin.certCol">Сертификат</th><th class="school-only" data-t="admin.proCol">Rukya Pro</th><th class="school-only" data-t="admin.fullCol">Всё открыто</th><th></th></tr>
             </thead>
             <tbody id="students-body">
               <tr><td colspan="10" class="form-note">Загрузка…</td></tr>
@@ -79,21 +102,28 @@
   <div id="site-footer"></div>
 
   <script type="module">
-    import { renderHeader, renderFooter, showToast } from "../js/layout.js?v=42";
-    import { t, getLang } from "../js/i18n.js?v=42";
-    import { watchAuth, isAdmin, logout, friendlyAuthError } from "../../integration/auth.js?v=15";
+    import { renderHeader, renderFooter, showToast } from "../js/layout.js?v=43";
+    import { t, getLang } from "../js/i18n.js?v=45";
+    import { watchAuth, isAdmin, isStaff, logout, friendlyAuthError } from "../../integration/auth.js?v=16";
     // Сброс пароля ученику — тем же механизмом, что «Забыли пароль?» на
     // экране входа (Firebase Auth присылает ссылку сам; посмотреть старый
     // пароль нельзя ни ученику, ни админу — в облаке лежит только хэш).
     import { sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
-    import { auth } from "../../integration/firebase-init.js?v=2";
+    import { auth } from "../../integration/firebase-init.js?v=3";
     // Сам чат живёт на отдельной странице chat.html — здесь остались только
     // счётчики непрочитанных для значка 💬 в строке ученика.
     import {
       listStudents, setStudentPaid, deleteStudent, sendMessage,
       countUnreadFromStudent, daysSince, computeOverallProgress, computeAverageScore,
-      setCertificateGranted, setRukyaProAccess, setFullAccess,
-    } from "../../integration/firestore.js?v=29";
+      setRukyaProAccess, setFullAccess,
+    } from "../../integration/firestore.js?v=31";
+    import {
+      getAcademicStudentProfile, getAcademicMasterTrack, createAcademicAssessment,
+      issueAcademicCredential, issueAcademicLegacyException, revokeAcademicCredential,
+      getAcademicMentorProfile, saveAcademicCalibrationSet, submitAcademicCalibrationReview,
+      listAcademicReviewQueue,
+    } from "../../integration/academic.js?v=3";
+    import { RUBRIC_COMPONENTS, CRITICAL_GATES, assessmentProtocolHtml, assessmentProtocolPayload } from "../js/case-form.js?v=3";
 
     renderHeader("admin");
     renderFooter();
@@ -104,6 +134,7 @@
     const body = document.getElementById("students-body");
     let allStudents = [];
     let unreadMap = {}; // uid -> кол-во непрочитанных сообщений ОТ ученика (значок 💬)
+    let schoolAdmin = false;
 
     function escapeHtml(s) {
       return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -112,7 +143,8 @@
     function studentRowHtml(s) {
       const silent = daysSince(s.lastSeenAt);
       const isSilent = silent !== null && silent > 14;
-      const avg = computeAverageScore(s.progress);
+      const academic = s.academicProfile || { modules: {}, bookPasses: {}, moduleExamPasses: {} };
+      const avg = computeAverageScore(academic);
       const name = escapeHtml(s.name || "—");
       const email = escapeHtml(s.email || "—");
       const nameAttr = escapeHtml(s.name || s.email || "ученика");
@@ -121,7 +153,7 @@
       // чата, 2026-07-20).
       const unread = unreadMap[s.uid] || 0;
       const badgeHtml = unread ? `<span class="unread-badge">${unread > 9 ? "9+" : unread}</span>` : "";
-      const hasCert = !!s.certificateGranted;
+      const hasCert = (s.academicProfile?.credentials || []).length > 0;
       const hasRukyaPro = !!s.rukyaProAccess;
       // Доступ, выданный вручную (запрос автора 2026-07-27): открывает все
       // модули, все упражнения и полный текст книг, минуя и порядок
@@ -131,29 +163,29 @@
         <tr data-uid="${s.uid}">
           <td>${name}</td>
           <td data-label="${t("admin.email")}">${email}</td>
-          <td data-label="${t("admin.progress")}">${computeOverallProgress(s.progress)}%</td>
+          <td data-label="${t("admin.progress")}">${computeOverallProgress(academic)}%</td>
           <td data-label="${t("admin.score")}">${avg === null ? "—" : avg + "%"}</td>
           <td data-label="${t("admin.silent")}" class="${isSilent ? "silent-flag" : ""}">${silent === null ? "—" : silent + " " + t("admin.daysAgo")}</td>
-          <td data-label="${t("admin.paidCol")}">
+          <td class="school-only" data-label="${t("admin.paidCol")}">
             <label class="toggle">
               <input type="checkbox" data-uid="${s.uid}" ${s.paid ? "checked" : ""}>
               <span class="status-pill ${s.paid ? "status-pill--paid" : "status-pill--unpaid"}">${s.paid ? t("admin.paidStatus") : t("admin.unpaidStatus")}</span>
             </label>
           </td>
           <td data-label="${t("admin.certCol")}">
-            <button type="button" class="btn btn-sm ${hasCert ? "btn-primary" : "btn-outline"} cert-toggle" data-uid="${s.uid}" title="${hasCert ? t("admin.revokeCert") : t("admin.grantCert")}">🎓${hasCert ? " ✓" : ""}</button>
+            <button type="button" class="btn btn-sm ${hasCert ? "btn-primary" : "btn-outline"} academic-open-row" data-uid="${s.uid}" title="${t("admin.academic")}">🎓${hasCert ? " ✓" : ""}</button>
           </td>
-          <td data-label="${t("admin.proCol")}">
+          <td class="school-only" data-label="${t("admin.proCol")}">
             <button type="button" class="btn btn-sm ${hasRukyaPro ? "btn-primary" : "btn-outline"} rukya-toggle" data-uid="${s.uid}" title="${hasRukyaPro ? t("admin.revokePro") : t("admin.grantPro")}">📥${hasRukyaPro ? " ✓" : ""}</button>
           </td>
-          <td data-label="${t("admin.fullCol")}">
+          <td class="school-only" data-label="${t("admin.fullCol")}">
             <button type="button" class="btn btn-sm ${hasFullAccess ? "btn-primary" : "btn-outline"} full-toggle" data-uid="${s.uid}" title="${hasFullAccess ? t("admin.revokeFull") : t("admin.grantFull")}">🔓${hasFullAccess ? " ✓" : ""}</button>
           </td>
           <td>
             <div class="row-actions">
-              <button type="button" class="student-resetpw" data-uid="${s.uid}" data-email="${escapeHtml(s.email || "")}" title="${t("admin.resetPw")}" aria-label="${t("admin.resetPw")}">🔑</button>
-              <a class="thread-toggle" href="chat.html?uid=${encodeURIComponent(s.uid)}" title="${t("chat.openThread")}" aria-label="${t("chat.openThread")}">💬${badgeHtml}</a>
-              <button type="button" class="student-delete is-danger" data-uid="${s.uid}" data-name="${nameAttr}" title="${t("admin.deleteStudent")}" aria-label="${t("admin.deleteStudent")}">🗑</button>
+              <button type="button" class="student-resetpw school-only" data-uid="${s.uid}" data-email="${escapeHtml(s.email || "")}" title="${t("admin.resetPw")}" aria-label="${t("admin.resetPw")}">🔑</button>
+              <a class="thread-toggle school-only" href="chat.html?uid=${encodeURIComponent(s.uid)}" title="${t("chat.openThread")}" aria-label="${t("chat.openThread")}">💬${badgeHtml}</a>
+              <button type="button" class="student-delete is-danger school-only" data-uid="${s.uid}" data-name="${nameAttr}" title="${t("admin.deleteStudent")}" aria-label="${t("admin.deleteStudent")}">🗑</button>
             </div>
           </td>
         </tr>`;
@@ -202,15 +234,11 @@
         });
       });
 
-      body.querySelectorAll(".cert-toggle").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const s = allStudents.find((x) => x.uid === btn.dataset.uid);
-          const newVal = !s?.certificateGranted;
-          const action = newVal ? t("admin.confirmCert") : t("admin.confirmRevokeCert");
-          if (!confirm(`${action} ${s?.name || s?.email || ""}?`)) return;
-          await setCertificateGranted(btn.dataset.uid, newVal);
-          await refreshStudents();
-          showToast(newVal ? "Сертификат выдан" : "Сертификат отозван");
+      body.querySelectorAll(".academic-open-row").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.getElementById("academic-student").value = btn.dataset.uid;
+          openAcademicProfile();
+          document.getElementById("academic-panel").scrollIntoView({ behavior: "smooth" });
         });
       });
 
@@ -268,9 +296,141 @@
 
     }
 
+    let currentAcademicUid = null;
+    let currentAcademic = null;
+
+    function calibrationFieldsHtml() {
+      return `${RUBRIC_COMPONENTS.map((component) => `<label>${escapeHtml(component.label)}<select data-cal-score="${component.id}">${[0, 1, 2, 3].map((score) => `<option value="${score}">${score}</option>`).join("")}</select></label>`).join("")}${CRITICAL_GATES.map((gate) => `<label class="check-line"><input type="checkbox" data-cal-gate="${gate.id}"> ${escapeHtml(gate.label)}</label>`).join("")}`;
+    }
+
+    function calibrationPayload() {
+      return {
+        setId: document.getElementById("calibration-set").value.trim(),
+        scores: Object.fromEntries([...document.querySelectorAll("[data-cal-score]")].map((element) => [element.dataset.calScore, Number(element.value)])),
+        criticalGates: Object.fromEntries([...document.querySelectorAll("[data-cal-gate]")].map((element) => [element.dataset.calGate, element.checked])),
+      };
+    }
+
+    async function loadCalibration() {
+      try {
+        const mentor = await getAcademicMentorProfile();
+        document.getElementById("calibration-status").textContent = mentor.calibrationCurrent ? t("admin.calibrationCurrent") : "—";
+      } catch (error) { console.warn(error); }
+    }
+
+    function populateAcademicStudents() {
+      const select = document.getElementById("academic-student");
+      select.innerHTML = `<option value="">${t("admin.selectStudent")}</option>${allStudents.map((student) => `<option value="${student.uid}">${escapeHtml(student.name || student.email || student.uid)}</option>`).join("")}`;
+    }
+
+    function academicPanelHtml(profile, track) {
+      const credentials = profile.credentials || [];
+      return `<h3>${escapeHtml(profile.uid)}</h3><p class="form-note">${t("cert.stage")}: ${profile.stage || 0} · ${t("cert.modulesOf")} ${Object.values(profile.modules || {}).filter((module) => module.done).length} ${t("cert.of")} 12</p>
+        <p class="form-note">${t("admin.certsIssued")}: ${credentials.length} · ${t("cert.capstone")}: ${profile.capstones?.length || 0}</p>
+        <div class="card"><h4>${t("sv.assessmentType")}</h4><form id="academic-assessment-form">
+          <select id="academic-assessment-type">${["case_review", "assignment_review", "practice_review", "oral_defense", "reading_check", "safety_check", "consent_check", "observed_session", "code_acknowledgment", "master_review", "master_incident", "master_final"].map((type) => `<option value="${type}">${escapeHtml(t(type === "case_review" ? "sv.caseReview" : type === "assignment_review" ? "admin.assignmentReview" : type === "practice_review" ? "admin.practiceReview" : type === "oral_defense" ? "sv.oralDefense" : type === "reading_check" ? "sv.readingCheck" : type === "safety_check" ? "sv.safetyCheck" : type === "consent_check" ? "sv.consentCheck" : type === "observed_session" ? "sv.observedSession" : type === "code_acknowledgment" ? "sv.codeAck" : type === "master_review" ? "sv.masterReview" : type === "master_incident" ? "sv.masterIncident" : "sv.masterFinal"))}</option>`).join("")}</select>
+          <input id="academic-subject" placeholder="${escapeHtml(t("sv.subjectId"))}">
+          <input id="academic-assessment-stage" type="number" min="0" max="5" value="4">
+          ${RUBRIC_COMPONENTS.map((component) => `<label>${escapeHtml(component.label)}<select data-academic-score="${component.id}">${[0, 1, 2, 3].map((score) => `<option value="${score}">${score}</option>`).join("")}</select></label>`).join("")}
+          ${CRITICAL_GATES.map((gate) => `<label class="check-line"><input type="checkbox" data-academic-gate="${gate.id}"> ${escapeHtml(gate.label)}</label>`).join("")}
+          ${assessmentProtocolHtml("case_review", t)}
+          <label for="academic-decision">${escapeHtml(t("sv.decision"))}</label><select id="academic-decision"><option value="accepted">${escapeHtml(t("sv.accept"))}</option><option value="returned">${escapeHtml(t("sv.return"))}</option></select>
+          <textarea id="academic-findings" rows="4" placeholder="${escapeHtml(t("sv.findings"))}"></textarea>
+          <label class="check-line"><input type="checkbox" id="academic-attested"> ${t("sv.attestation")}</label>
+          <button class="btn btn-primary btn-sm" type="submit">${t("sv.accept")}</button></form></div>
+        <div class="card" style="margin-top:var(--rp-space-4);"><h4>${t("admin.certCol")}</h4><div class="hero-actions"><button class="btn btn-primary btn-sm" type="button" data-credential="independent_practitioner">${t("admin.issueIndependent")}</button><button class="btn btn-outline btn-sm" type="button" data-credential="school_master">${t("admin.issueMaster")}</button></div>
+          <form id="legacy-credential-form" style="margin-top:var(--rp-space-3);"><input id="legacy-reason" required placeholder="${escapeHtml(t("admin.legacyReason"))}"><input id="legacy-expires" required type="date"><button class="btn btn-outline btn-sm" type="submit">${t("admin.issueLegacy")}</button></form>
+          ${credentials.length ? `<form id="revoke-credential-form" style="margin-top:var(--rp-space-3);"><select id="revoke-credential">${credentials.map((credential) => `<option value="${credential.id}">${escapeHtml(credential.credentialNumber || credential.id)}</option>`).join("")}</select><input id="revoke-reason" required placeholder="${escapeHtml(t("sv.findings"))}"><button class="btn btn-outline btn-sm" type="submit">${t("admin.revokeCredential")}</button></form>` : ""}</div>
+        ${track ? `<div class="card" style="margin-top:var(--rp-space-4);"><h4>${t("admin.masterTrack")}</h4><p class="form-note">${t("admin.cases")}: ${track.caseIds?.length || 0}/10 · ${t("admin.reviews")}: ${track.reviewIds?.length || 0}/3 · ${t("admin.incidents")}: ${track.unresolvedIncidents || 0}</p></div>` : ""}`;
+    }
+
+    async function loadReviewQueue() {
+      const box = document.getElementById("academic-queue");
+      try {
+        const items = await listAcademicReviewQueue();
+        box.innerHTML = items.length ? items.map((item) => `<button type="button" class="btn btn-outline btn-sm" data-queue-student="${escapeHtml(item.studentUid)}" data-queue-type="${escapeHtml(item.type)}" data-queue-subject="${escapeHtml(item.subjectId || "")}">${escapeHtml(item.type)} · ${escapeHtml(item.subjectId || item.id)}</button>`).join(" ") : `<p class="form-note">${t("sv.queueEmpty")}</p>`;
+        box.querySelectorAll("[data-queue-student]").forEach((button) => button.addEventListener("click", async () => {
+          document.getElementById("academic-student").value = button.dataset.queueStudent;
+          await openAcademicProfile();
+          const types = { case: "case_review", assignment: "assignment_review", practice: "practice_review", master: "master_incident" };
+          const type = types[button.dataset.queueType] || button.dataset.queueType;
+          const typeSelect = document.getElementById("academic-assessment-type");
+          if ([...typeSelect.options].some((option) => option.value === type)) {
+            typeSelect.value = type;
+            typeSelect.dispatchEvent(new Event("change"));
+          }
+          document.getElementById("academic-subject").value = button.dataset.queueSubject;
+          document.getElementById("academic-panel").scrollIntoView({ behavior: "smooth" });
+        }));
+      } catch (error) {
+        box.innerHTML = `<p class="field-error">${escapeHtml(error.message)}</p>`;
+      }
+    }
+
+    async function openAcademicProfile() {
+      const studentUid = document.getElementById("academic-student").value;
+      const panel = document.getElementById("academic-panel");
+      if (!studentUid) return;
+      panel.innerHTML = `<p class="form-note">${t("common.loading")}</p>`;
+      try {
+        const [profile, track] = await Promise.all([getAcademicStudentProfile(studentUid), getAcademicMasterTrack(studentUid)]);
+        currentAcademicUid = studentUid;
+        currentAcademic = profile;
+        panel.innerHTML = academicPanelHtml(profile, track);
+        wireAcademicPanel();
+      } catch (error) { panel.innerHTML = `<p class="field-error">${escapeHtml(error.message)}</p>`; }
+    }
+
+    function wireAcademicPanel() {
+      const panel = document.getElementById("academic-panel");
+      panel.querySelector("#academic-assessment-type")?.addEventListener("change", (event) => {
+        const stages = { case_review: 4, assignment_review: 0, practice_review: 0, oral_defense: 4, reading_check: 0, safety_check: 0, consent_check: 0, observed_session: 3, code_acknowledgment: 4, master_review: 5, master_incident: 5, master_final: 5 };
+        panel.querySelector("#academic-assessment-stage").value = stages[event.target.value] ?? 0;
+        panel.querySelectorAll("[data-protocol-for]").forEach((section) => { section.hidden = section.dataset.protocolFor !== event.target.value; });
+      });
+      panel.querySelector("#academic-assessment-form")?.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        try {
+          await createAcademicAssessment({
+            studentUid: currentAcademicUid,
+            type: panel.querySelector("#academic-assessment-type").value,
+            stage: Number(panel.querySelector("#academic-assessment-stage").value),
+            subjectId: panel.querySelector("#academic-subject").value.trim() || null,
+            scores: Object.fromEntries([...panel.querySelectorAll("[data-academic-score]")].map((element) => [element.dataset.academicScore, Number(element.value)])),
+            criticalGates: Object.fromEntries([...panel.querySelectorAll("[data-academic-gate]")].map((element) => [element.dataset.academicGate, element.checked])),
+            protocol: assessmentProtocolPayload(panel),
+            decision: panel.querySelector("#academic-decision").value,
+            findings: panel.querySelector("#academic-findings").value.trim(),
+            attested: panel.querySelector("#academic-attested").checked,
+          });
+          showToast(t("sv.assessmentSaved"));
+          await openAcademicProfile();
+        } catch (error) { showToast(error.message); }
+      });
+      panel.querySelectorAll("[data-credential]").forEach((button) => button.addEventListener("click", async () => {
+        try { await issueAcademicCredential({ studentUid: currentAcademicUid, type: button.dataset.credential }); await openAcademicProfile(); }
+        catch (error) { showToast(error.message); }
+      }));
+      panel.querySelector("#legacy-credential-form")?.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        try { await issueAcademicLegacyException({ studentUid: currentAcademicUid, reason: panel.querySelector("#legacy-reason").value.trim(), expiresAt: panel.querySelector("#legacy-expires").value }); await openAcademicProfile(); }
+        catch (error) { showToast(error.message); }
+      });
+      panel.querySelector("#revoke-credential-form")?.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        try { await revokeAcademicCredential({ credentialId: panel.querySelector("#revoke-credential").value, reason: panel.querySelector("#revoke-reason").value.trim() }); await openAcademicProfile(); }
+        catch (error) { showToast(error.message); }
+      });
+    }
+
     async function refreshStudents() {
       try {
-        allStudents = await listStudents();
+        const students = await listStudents();
+        allStudents = await Promise.all(students.map(async (student) => {
+          try { return { ...student, academicProfile: await getAcademicStudentProfile(student.uid) }; }
+          catch (error) { console.warn("academic profile", student.uid, error); return { ...student, academicProfile: null }; }
+        }));
+        populateAcademicStudents();
       } catch (err) {
         console.warn(err);
         body.innerHTML = `<tr><td colspan="10" class="field-error">Не удалось загрузить список учеников. <button id="students-retry" class="btn btn-outline btn-sm" type="button">Повторить</button></td></tr>`;
@@ -279,7 +439,7 @@
       }
       document.getElementById("stat-total").textContent = allStudents.length;
       document.getElementById("stat-paid").textContent = allStudents.filter((s) => s.paid).length;
-      document.getElementById("stat-certs").textContent = allStudents.filter((s) => s.certificateGranted).length;
+      document.getElementById("stat-certs").textContent = allStudents.filter((s) => (s.academicProfile?.credentials || []).length > 0).length;
       document.getElementById("stat-silent").textContent = allStudents.filter((s) => {
         const d = daysSince(s.lastSeenAt);
         return d !== null && d > 14;
@@ -290,17 +450,20 @@
       // не открывать каждую переписку вручную, чтобы понять, кто написал
       // (улучшение чата, 2026-07-20). Живой пересчёт — на chat.html.
       try {
-        const counts = await Promise.all(allStudents.map((s) => countUnreadFromStudent(s.uid)));
-        unreadMap = Object.fromEntries(allStudents.map((s, i) => [s.uid, counts[i]]));
-        const total = counts.reduce((a, b) => a + b, 0);
-        const totalEl = document.getElementById("admin-unread-total");
-        totalEl.textContent = total > 9 ? "9+" : String(total);
-        totalEl.hidden = total === 0;
+        if (schoolAdmin) {
+          const counts = await Promise.all(allStudents.map((s) => countUnreadFromStudent(s.uid)));
+          unreadMap = Object.fromEntries(allStudents.map((s, i) => [s.uid, counts[i]]));
+          const total = counts.reduce((a, b) => a + b, 0);
+          const totalEl = document.getElementById("admin-unread-total");
+          totalEl.textContent = total > 9 ? "9+" : String(total);
+          totalEl.hidden = total === 0;
+        }
       } catch (err) {
         console.warn(err);
       }
 
       renderTable();
+      await loadReviewQueue();
     }
 
     watchAuth(async (user) => {
@@ -308,9 +471,10 @@
       // Без try/catch тут провал isAdmin() (обрыв сети) навсегда оставлял
       // экран на "Проверка входа…" без объяснения (план улучшения курса,
       // 2026-07-18, пятый проход).
-      let admin;
+      let admin, staff;
       try {
         admin = await isAdmin(user.uid);
+        staff = admin || await isStaff(user.uid);
       } catch (err) {
         console.warn(err);
         gate.innerHTML = `
@@ -319,13 +483,27 @@
         document.getElementById("gate-retry").addEventListener("click", () => location.reload());
         return;
       }
-      if (!admin) {
+      if (!staff) {
         location.href = "student.html";
         return;
       }
+      schoolAdmin = admin;
+      document.body.dataset.role = admin ? "admin" : "staff";
+      document.querySelector("h1[data-t='admin.dashboard']").textContent = admin ? t("admin.dashboard") : t("admin.mentorDashboard");
       gate.hidden = true;
       dashboard.hidden = false;
       await refreshStudents();
+      document.getElementById("calibration-fields").innerHTML = calibrationFieldsHtml();
+      await loadCalibration();
+      document.getElementById("academic-open").addEventListener("click", openAcademicProfile);
+      document.getElementById("calibration-save").addEventListener("click", async () => {
+        try { await saveAcademicCalibrationSet(calibrationPayload()); showToast(t("sv.assessmentSaved")); }
+        catch (error) { showToast(error.message); }
+      });
+      document.getElementById("calibration-submit").addEventListener("click", async () => {
+        try { const result = await submitAcademicCalibrationReview(calibrationPayload()); showToast(result.passed ? t("admin.calibrationCurrent") : t("sv.assessmentFailed")); await loadCalibration(); }
+        catch (error) { showToast(error.message); }
+      });
 
       document.getElementById("student-search").addEventListener("input", renderTable);
       document.getElementById("student-filter").addEventListener("change", renderTable);

@@ -8,6 +8,11 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
+    function isStaff() {
+      return isAdmin() || (isSignedIn()
+        && exists(/databases/$(database)/documents/staff/$(request.auth.uid))
+        && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.active == true);
+    }
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
     }
@@ -41,7 +46,8 @@ service cloud.firestore {
       return !d.keys().hasAny([
         'fullAccess', 'fullAccessAt',
         'certificateGranted', 'certificateGrantedAt',
-        'rukyaProAccess', 'tgChatId', 'tgUsername', 'supervision'
+        'rukyaProAccess', 'tgChatId', 'tgUsername', 'supervision',
+        'academicMigrationVersion', 'academicMigratedAt'
       ])
         // Проверяем ЧЕРЕЗ keys().hasAny, а не через оператор `in`: hasAny
         // уже работает в этом же файле в двух местах, а значит в его
@@ -52,25 +58,25 @@ service cloud.firestore {
         //
         // Второе условие вычисляется только когда ключ 'paid' есть, —
         // логическое ИЛИ вычисляется слева направо и останавливается.
-        && (!d.keys().hasAny(['paid']) || d.paid == false);
+        && (!d.keys().hasAny(['paid']) || d.paid == false)
+        && (!d.keys().hasAny(['progress']) || d.progress.keys().hasOnly([]));
     }
 
-    // Поля прав при ОБНОВЛЕНИИ профиля — их ученик не трогает вовсе.
-    function grantFields(keys) {
-      return keys.hasAny([
-        'paid', 'fullAccess', 'fullAccessAt',
-        'certificateGranted', 'certificateGrantedAt',
-        'rukyaProAccess',
-        // Привязку Telegram ставит только бот (Admin SDK). Ученик выдаёт
-        // себе лишь одноразовый КОД в своём кабинете; если бы он мог
-        // записать tgChatId сам, он привязал бы свой Telegram к чужой
-        // записи и получил чужой прогресс и чужую переписку.
-        'tgChatId', 'tgUsername',
-        // Допуск к практике. Ставится только по принятым разборам
-        // случаев — сервером или админом. Разреши это ученику, и он
-        // выдал бы себе допуск и сертификат сам.
-        'supervision'
-      ]);
+    // Legacy progress остаётся только mirror. Клиент может дописывать даты
+    // активности, но не модульные status/quizScore/doneAssignments и не книги.
+    function safeProgressUpdate() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['progress'])
+        || (resource.data.keys().hasAll(['progress'])
+            && request.resource.data.progress.diff(resource.data.progress).affectedKeys().hasOnly(['activityDates']))
+        || (!resource.data.keys().hasAny(['progress'])
+            && request.resource.data.progress.keys().hasOnly(['activityDates']));
+    }
+
+    function safeStudentUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        'name', 'email', 'lastSeenAt', 'progress', 'bookmarks', 'flashcards',
+        'tgLinkCode', 'tgLinkCodeAt', 'tgUnlinkRequested'
+      ]) && safeProgressUpdate();
     }
 
     match /admins/{uid} {
@@ -107,7 +113,7 @@ service cloud.firestore {
       // На create нужен именно keys().hasAny, а не diff(): сравнивать не с
       // чем, документа ещё нет.
       allow create: if isOwner(uid) && createIsClean(request.resource.data);
-      allow read: if isOwner(uid) || isAdmin();
+      allow read: if isOwner(uid) || isStaff();
       // Ученик правит свой профиль/прогресс, но не поля выданных прав —
       // их переключает только админ вручную (project.md §18).
       //
@@ -116,13 +122,11 @@ service cloud.firestore {
       // выставить себе сам обычным обновлением своего же документа —
       // выдать себе сертификат и доступ к программе. Ставим все четыре
       // разом: поле, которое выдаёт права, ученику писать нечего.
-      allow update: if (isOwner(uid)
-                        && !grantFields(request.resource.data.diff(resource.data).affectedKeys()))
-                    || isAdmin();
+      allow update: if (isOwner(uid) && safeStudentUpdate()) || isAdmin();
       allow delete: if isAdmin();
 
       match /messages/{messageId} {
-        allow read: if isOwner(uid) || isAdmin();
+        allow read: if isOwner(uid) || isStaff();
         // from обязан совпадать с реальной ролью пишущего — иначе ученик
         // может подделать сообщение "от админа" в своей же переписке.
         allow create: if (isOwner(uid) && request.resource.data.from == 'student')
@@ -155,28 +159,57 @@ service cloud.firestore {
                       || (isOwner(uid) && resource.data.from == 'student');
       }
 
-      // Разборы случаев для супервизии Модуля 11 (решение автора
-      // 2026-07-27). Ученик пишет свой черновик и отправляет его на
-      // проверку; заключение наставника и статус «принят» ставит только
-      // админ — иначе выпускник допускал бы к практике сам себя.
-      match /cases/{caseId} {
-        allow read: if isOwner(uid) || isAdmin();
-        allow create: if isAdmin()
-                      || (isOwner(uid) && request.resource.data.status in ['draft', 'submitted']);
-        // Ученик правит только своё содержимое и только пока случай не
-        // принят: принятый разбор — это документ о допуске, и менять его
-        // задним числом нельзя.
-        allow update: if isAdmin()
-                      || (isOwner(uid)
-                          && resource.data.status != 'accepted'
-                          && request.resource.data.status in ['draft', 'submitted']
-                          && !request.resource.data.diff(resource.data).affectedKeys()
-                               .hasAny(['verdict', 'reviewedAt', 'reviewedBy']));
-        allow delete: if isAdmin()
-                      || (isOwner(uid) && resource.data.status == 'draft');
+      // Академические доказательства. Читает ученик и наставник; пишет только
+      // сервер через Admin SDK, поэтому правила клиента их не обходят.
+      match /examAttempts/{attemptId} {
+        allow read: if isOwner(uid) || isStaff();
+        allow write: if false;
+      }
+      match /examSubmissions/{attemptId} {
+        allow read: if isOwner(uid) || isStaff();
+        allow write: if false;
+      }
+      match /submissions/{submissionId} {
+        allow read: if isOwner(uid) || isStaff();
+        allow write: if false;
+      }
+      match /practiceRecords/{recordId} {
+        allow read: if isOwner(uid) || isStaff();
+        allow write: if false;
+      }
+      match /assessments/{assessmentId} {
+        allow read: if isOwner(uid) || isStaff();
+        allow write: if false;
+      }
+      match /capstones/{capstoneId} {
+        allow read: if isOwner(uid) || isStaff();
+        allow write: if false;
+      }
+      match /repetitionItems/{itemId} {
+        allow read: if isOwner(uid) || isStaff();
+        allow write: if false;
+      }
+      match /masterCases/{caseId} {
+        allow read: if isOwner(uid) || isStaff();
+        allow write: if false;
       }
 
-      // Уведомления ученику (запрос автора, 2026-07-25): сообщение от
+      // Разборы случаев создаёт и проверяет academic service. Клиент только
+      // читает свои записи; прямые write/delete запрещены.
+      match /cases/{caseId} {
+        allow read: if isOwner(uid) || isStaff();
+        allow write: if false;
+      }
+
+      // Личная самопроверка «Понял / Не понял» — не академическое доказательство.
+      match /understanding/{bookId} {
+        allow read: if isOwner(uid) || isStaff();
+        allow write: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['value', 'updatedAt'])
+          && request.resource.data.value is map;
+      }
+
+      // Уведомления ученику (запрос автора 2026-07-25): сообщение от
       // наставника, открытие оплаты, выдача сертификата, доступ к RUKYA Pro.
       // Раньше про всё, кроме сообщений, ученик узнавал случайно — зашёл и
       // заметил, что кнопка появилась.
@@ -186,7 +219,7 @@ service cloud.firestore {
       // ученик мог бы подделать себе уведомление «доступ открыт» и ввести
       // себя же в заблуждение, а при поддержке — и наставника.
       match /notifications/{notifId} {
-        allow read: if isOwner(uid) || isAdmin();
+        allow read: if isOwner(uid) || isStaff();
         allow create: if false;
         // Ученик может только пометить прочитанным — ровно одно поле.
         allow update: if isAdmin()
@@ -220,6 +253,68 @@ service cloud.firestore {
     // «телеграм-аккаунт → ученик», и её чтение раскрыло бы, кто есть кто.
     match /tgUsers/{chatId} {
       allow read, write: if false;
+    }
+
+    // ── Авторитетная академическая система ───────────────────────────────
+    // Клиент читает результаты, но не пишет попытки, оценки, сертификаты или
+    // производный профиль. Все изменения выполняет Admin SDK в Cloud Functions.
+    match /academicProfiles/{uid} {
+      allow read: if isOwner(uid) || isStaff();
+      allow write: if false;
+    }
+
+    match /examLocks/{lockId} {
+      allow read, write: if false;
+    }
+
+    // Зафиксированный банк попытки содержит правильные ответы и никогда не
+    // отдаётся браузеру; публичные вопросы возвращает только callable.
+    match /examKeys/{attemptId} {
+      allow read, write: if false;
+    }
+
+    match /migrationBackups/{backupId} {
+      allow read, write: if false;
+    }
+
+    match /credentials/{credentialId} {
+      allow read: if isStaff() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /masterTracks/{uid} {
+      allow read: if isOwner(uid) || isStaff();
+      allow write: if false;
+    }
+
+    match /staff/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if false;
+    }
+
+    match /mentorProfiles/{uid} {
+      allow read: if isOwner(uid) || isStaff();
+      allow write: if false;
+    }
+
+    match /calibrationSets/{setId} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    match /calibrationReviews/{reviewId} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    match /reviewQueue/{itemId} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    match /auditLog/{eventId} {
+      allow read: if isStaff();
+      allow write: if false;
     }
 
     // Полный текст платных книг/модулей (docId = bookKey() из

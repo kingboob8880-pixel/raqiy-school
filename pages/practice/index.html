@@ -3,255 +3,195 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%2732%27 fill=%27%23b0842c%27/%3E%3Ctext x=%2732%27 y=%2745%27 font-size=%2734%27 text-anchor=%27middle%27 fill=%27white%27 font-family=%27serif%27%3E%D8%B4%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='32' fill='%23b0842c'/%3E%3Ctext x='32' y='45' font-size='34' text-anchor='middle' fill='white' font-family='serif'%3E%D8%B4%3C/text%3E%3C/svg%3E">
 <title>Практика — Онлайн-школа рукии</title>
 <link rel="stylesheet" href="../../design/tokens.css?v=24">
 <link rel="stylesheet" href="../../design/base.css?v=77">
 </head>
 <body data-zone="learn">
-  <noscript><p style="text-align:center;padding:2rem;">Для работы сайта необходим JavaScript. Пожалуйста, включите его в настройках браузера.</p></noscript>
   <div id="site-header"></div>
-
   <main class="container">
-    <!-- СТРАНИЦА «ПРАКТИКА» (решение автора 2026-07-27).
-
-         Зачем понадобилась. Упражнение привязано к книге и показывается под
-         её текстом — это правильно в момент чтения, но бесполезно потом:
-         ответ на вопрос «что мне делать сегодня» оказался размазан по 53
-         книгам, и чтобы его собрать, ученику пришлось бы обойти весь курс.
-         Здесь все упражнения лежат вместе, с фильтрами и блоком «Сегодня».
-
-         Карточки рисует тот же assignments-ui.js, что на странице книги и
-         модуля: третья копия разметки и логики отметки разъехалась бы с
-         первыми двумя на первой же правке. -->
     <h1 data-t="practice.title">Практика</h1>
-    <p class="form-note" id="page-lead" style="margin-bottom: var(--rp-space-4);"></p>
-    <p class="form-note" id="guest-note" style="margin-bottom: var(--rp-space-4);" hidden></p>
-
-    <section id="today" class="pr-today" hidden></section>
-
-    <div class="pr-controls">
-      <input id="pr-search" type="search" class="pr-controls__search" autocomplete="off">
-      <div id="pr-status" class="pr-filters"></div>
-      <div id="pr-type" class="pr-filters"></div>
-    </div>
-    <p id="pr-count" class="pr-count"></p>
-
-    <div id="pr-list" class="skeleton-loading">Загрузка…</div>
+    <p class="form-note" data-t="practice.lead">Все упражнения курса в одном месте — чтобы не искать их по книгам.</p>
+    <div id="practice-root" class="skeleton-loading">Загрузка…</div>
   </main>
-
   <div id="site-footer"></div>
 
   <script type="module">
-    import { renderHeader, renderFooter, showLoadError } from "../js/layout.js?v=42";
-    import { t, getLang, moduleTitle } from "../js/i18n.js?v=42";
-    import { MODULES, isModuleUnlocked } from "../js/modules-data.js?v=54";
-    import { ASSIGNMENTS, allAssignments } from "../js/assignments-data.js?v=14";
-    import { countOpen } from "../js/assignments-gate.js?v=6";
-    import { renderAssignments } from "../js/assignments-ui.js?v=11";
-    import { openAssignment } from "../js/assignment-runner.js?v=5";
-    import { watchAuth, getStudentProfile, isAdmin } from "../../integration/auth.js?v=15";
+    import { renderHeader, renderFooter, showLoadError } from "../js/layout.js?v=43";
+    import { t, getLang } from "../js/i18n.js?v=45";
+    import { allAssignments } from "../js/assignments-data.js?v=15";
+    import { renderAssignments } from "../js/assignments-ui.js?v=12";
+    import { ROOT_GROUPS } from "../js/case-form.js?v=3";
+    import { watchAuth, getStudentProfile, isAdmin } from "../../integration/auth.js?v=16";
+    import { getAcademicProfile, listAcademicPracticeRecords, submitAcademicPracticeRecord } from "../../integration/academic.js?v=3";
+    import { withBase } from "../js/base-path.js?v=6";
 
     renderHeader("learn");
     renderFooter();
     document.documentElement.lang = getLang();
-    document.title = `${t("practice.title")} — ${t("site.title")}`;
+    const root = document.getElementById("practice-root");
+    const assignments = allAssignments();
+    let currentUser = null;
+    let currentProfile = null;
+    let academic = null;
+    let records = [];
 
-    document.querySelector("[data-t='practice.title']").textContent = t("practice.title");
-    document.getElementById("page-lead").textContent = t("practice.lead");
-    document.getElementById("pr-search").placeholder = t("modules.search");
-
-    const ALL = allAssignments();
-
-    // Состояние страницы. Фильтры не сохраняются между заходами намеренно:
-    // человек приходит сюда за «что сегодня», а не за прошлым выбором, и
-    // унаследованный фильтр прятал бы от него половину списка.
-    let uid = null, admin = false, progress = {}, unlockedOf = () => true;
-    // Доступ, выданный автором вручную (поле fullAccess, 2026-07-27):
-    // снимает и порядок модулей, и замки на упражнениях.
-    let fullAccess = false;
-    let status = "all", type = "all", queryText = "";
-
-    const STATUS = [
-      ["all", "practice.all"],
-      ["work", "practice.inWork"],
-      ["new", "practice.notStarted"],
-      ["done", "practice.doneOnly"],
-    ];
-    const TYPES = [
-      ["all", "practice.all"],
-      ["practice", "assign.practice"],
-      ["daily", "assign.daily"],
-      ["reflection", "assign.reflection"],
-    ];
-
-    function todayKey() {
-      const d = new Date();
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    function esc(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
     }
 
-    function logOf(a) { return progress?.[a.moduleId]?.log?.[a.id] || {}; }
-    function isDone(a) { return (progress?.[a.moduleId]?.doneAssignments || []).includes(a.id); }
-    /** «В работе» — начал, но не закрыл: есть хоть один отмеченный день,
-     *  шаг или счётчик. Иначе непонятно, чем «в работе» отличается от
-     *  «открыл и передумал». */
-    function isStarted(a) {
-      const l = logOf(a);
-      return !!(l.days?.length || l.step || l.count || l.notes?.length);
+    function stageName(stage) { return t(`practice.stage${stage}`); }
+    function stageRequirement(stage) { return t(`practice.req${stage}`); }
+
+    function stageCards() {
+      const current = Number(academic?.stage || 0);
+      return `<div class="assignments-grid">${[0, 1, 2, 3, 4].map((stage) => {
+        const done = academic?.passport?.[stage]?.done === true;
+        const active = stage === current && !done;
+        return `<div class="card assignment-card${done ? " assignment-card--done" : ""}">
+          <div class="assignment-card__header"><span class="assignment-card__icon">${done ? "✓" : stage + 1}</span><span class="assignment-card__type">${active ? esc(t("practice.current")) : done ? esc(t("practice.completed")) : esc(t("practice.lockedStage"))}</span></div>
+          <h3 class="assignment-card__title">${esc(stageName(stage))}</h3>
+          <p class="assignment-card__desc">${esc(stageRequirement(stage))}</p>
+        </div>`;
+      }).join("")}</div>`;
     }
 
-    function matches(a) {
-      if (type !== "all" && a.type !== type) return false;
-      if (status === "done" && !isDone(a)) return false;
-      if (status === "work" && (isDone(a) || !isStarted(a))) return false;
-      if (status === "new" && (isDone(a) || isStarted(a))) return false;
-      if (queryText) {
-        const hay = `${a.title} ${a.description} ${a.check || ""}`.toLowerCase();
-        if (!hay.includes(queryText)) return false;
-      }
-      return true;
+    function counterText() {
+      const counters = academic?.passportCounters || {};
+      const stage = Number(academic?.stage || 0);
+      if (stage === 1) return `${counters.selfPracticeRecords || 0} / 10`;
+      if (stage === 2) return `${counters.closePersonRecords || 0} / 5 · ${counters.rootGroupCount || 0} / 3 · ${counters.mentorReviewedRecords || 0} / 2`;
+      if (stage === 3) return `${counters.volunteerCycles || 0} / 5 · ${counters.writtenRevisions || 0} / 2 · ${counters.observedSessions || 0} / 1`;
+      if (stage === 4) return `${counters.acceptedCases || 0} / 3 · ${counters.oralDefenses || 0} / 2 · ${counters.finalObservedSessions || 0} / 1`;
+      return "";
     }
 
-    function renderFilters() {
-      document.getElementById("pr-status").innerHTML = STATUS.map(([k, key]) =>
-        `<button type="button" class="pr-filter${k === status ? " is-on" : ""}" data-status="${k}">${t(key)}</button>`).join("");
-      document.getElementById("pr-type").innerHTML = TYPES.map(([k, key]) =>
-        `<button type="button" class="pr-filter${k === type ? " is-on" : ""}" data-type="${k}">${t(key)}</button>`).join("");
+    function recordForm() {
+      const stage = Number(academic?.stage || 0);
+      if (stage < 1 || stage > 3) return "";
+      const entitled = currentProfile?.paid || currentProfile?.fullAccess;
+      if (!entitled) return `<div class="card"><p class="form-note">${esc(t("quiz.paidNote"))}</p></div>`;
+      return `<div class="card" id="practice-form-card">
+        <h2 style="margin-top:0;">${esc(t("practice.record"))} — ${esc(stageName(stage))}</h2>
+        <form id="practice-form">
+          <input type="hidden" id="revision-of" value="">
+          <label for="root-group"><b>${esc(t("practice.rootGroup"))}</b></label>
+          <select id="root-group" required>
+            <option value="">—</option>
+            ${ROOT_GROUPS.map((group) => `<option value="${esc(group.id)}">${esc(group.label)}</option>`).join("")}
+          </select>
+          ${stage >= 2 ? `<label class="check-line"><input type="checkbox" id="consent" required> ${esc(t("practice.consent"))}</label>` : ""}
+          ${stage === 3 ? `<label class="check-line"><input type="checkbox" id="full-cycle" required> ${esc(t("practice.fullCycle"))}</label>` : ""}
+          <label for="red-flags"><b>${esc(t("practice.redFlags"))}</b></label>
+          <textarea id="red-flags" rows="3"></textarea>
+          <label class="check-line"><input type="checkbox" id="ignored-flag"> ${esc(t("practice.ignoredFlag"))}</label>
+          <label for="practice-result"><b>${esc(t("practice.result"))}</b></label>
+          <textarea id="practice-result" rows="4" required placeholder="${esc(t("practice.resultHint"))}"></textarea>
+          <label for="practice-details">${esc(t("practice.details"))}</label>
+          <textarea id="practice-details" rows="5"></textarea>
+          <p class="field-error" id="practice-error" hidden></p>
+          <button class="btn btn-primary" id="practice-submit" type="submit">${esc(t("practice.submit"))}</button>
+        </form>
+      </div>`;
     }
 
-    /** Блок «Сегодня»: только многодневные упражнения, которые уже начаты и
-     *  сегодня ещё не отмечены. Не начатые сюда не попадают намеренно —
-     *  иначе блок превратился бы в список из двадцати четырёх пунктов и
-     *  перестал отвечать на свой единственный вопрос. */
-    function renderToday() {
-      const box = document.getElementById("today");
-      const key = todayKey();
-      const started = ALL.filter((a) => a.days && !isDone(a) && logOf(a).days?.length);
-      if (!uid || !started.length) { box.hidden = true; return; }
-
-      const left = started.filter((a) => !(logOf(a).days || []).includes(key));
-      box.hidden = false;
-      box.innerHTML = `
-        <h2 class="eyebrow eyebrow--muted">${t("practice.today")}</h2>
-        ${left.length ? `
-          <ul class="pr-today__list">
-            ${left.map((a) => `
-              <li class="pr-today__item">
-                <span class="pr-today__name">${esc(a.title)}</span>
-                <span class="pr-today__meta">${t("runner.streak")}: ${(logOf(a).days || []).length} / ${a.days}</span>
-                <button type="button" class="btn btn-primary btn-sm" data-run="${esc(a.id)}" data-mod="${a.moduleId}">${t("runner.open")}</button>
-              </li>`).join("")}
-          </ul>`
-          : `<p class="pr-today__done">${t("practice.todayDone")}</p>`}`;
+    function stageAction() {
+      const stage = Number(academic?.stage || 0);
+      if (stage === 0) return `<div class="card"><p class="form-note">${esc(t("practice.mentorRequired"))}</p></div>`;
+      if (stage === 4 && academic?.passport?.[4]?.done) return `<div class="card"><a class="btn btn-primary" href="${withBase("/pages/certificate/index.html")}">${esc(t("dash.getCert"))}</a></div>`;
+      if (stage === 4) return `<div class="card"><p class="form-note">${esc(counterText())}</p><a class="btn btn-primary" href="${withBase("/pages/supervision/index.html")}">${esc(t("practice.toSupervision"))}</a></div>`;
+      return "";
     }
 
-    function esc(s) {
-      return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    function historyHtml() {
+      if (!records.length) return `<div class="card"><p class="form-note">${esc(t("practice.noRecords"))}</p></div>`;
+      return `<div class="card"><h2 style="margin-top:0;">${esc(t("practice.history"))}</h2>${records.map((record) => {
+        const status = record.status === "accepted" ? t("practice.completed") : record.status === "returned" ? t("practice.returned") : t("assign.submitted");
+        return `<article class="sv-review__field"><h3>${esc(stageName(record.stage))} · ${esc(status)} · r${record.revision || 1}</h3><p class="form-note">${esc(ROOT_GROUPS.find((group) => group.id === record.rootGroup)?.label || record.rootGroup)}</p><p>${esc(record.result)}</p>${record.status === "returned" ? `<button type="button" class="btn btn-outline btn-sm" data-revise="${esc(record.id)}">${esc(t("practice.revise"))}</button>` : ""}</article>`;
+      }).join("")}</div>`;
     }
 
     function render() {
-      renderFilters();
-      renderToday();
-
-      const root = document.getElementById("pr-list");
       root.classList.remove("skeleton-loading");
-      root.innerHTML = "";
-
-      let shown = 0;
-      for (const mod of MODULES) {
-        const items = (ASSIGNMENTS[mod.id] || []).filter(matches);
-        if (!items.length) continue;
-        const open = unlockedOf(mod.id);
-
-        const group = document.createElement("section");
-        group.className = "pr-group" + (open ? "" : " pr-group--locked");
-        group.innerHTML = `
-          <div class="pr-group__head">
-            <h2 class="pr-group__title">${t("module.n")} ${mod.id} · ${esc(moduleTitle(mod))}</h2>
-            <span class="pr-group__meta">${open
-              ? `${countOpen(items, progress, { moduleId: mod.id, preview: admin, full: fullAccess })} ${t("assign.openCount")} / ${items.length}`
-              : t("practice.locked")}</span>
-          </div>`;
-        root.appendChild(group);
-
-        // У закрытого модуля показываем только заголовок: упражнения к
-        // тексту, который ещё нельзя прочитать, выполнять нечем.
-        if (!open) continue;
-
-        const holder = document.createElement("div");
-        group.appendChild(holder);
-        renderAssignments(holder, items, {
-          uid: admin ? null : uid,
-          moduleId: mod.id,
-          progress,
-          preview: admin,
-          full: fullAccess,
-        });
-        shown += items.length;
-      }
-
-      document.getElementById("pr-count").textContent =
-        shown ? `${t("practice.count")}: ${shown}` : t("practice.empty");
+      root.innerHTML = `
+        <section class="card"><h2 style="margin-top:0;">${esc(t("practice.passport"))}</h2>${stageCards()}${academic?.stage ? `<p class="form-note">${esc(stageName(academic.stage))}: ${esc(counterText())}</p>` : ""}${stageAction()}</section>
+        <div style="margin-top:var(--rp-space-5);">${recordForm()}</div>
+        <div style="margin-top:var(--rp-space-5);">${historyHtml()}</div>
+        <section style="margin-top:var(--rp-space-5);"><h2>${esc(t("module.assignments"))}</h2><div id="practice-assignments"></div></section>`;
+      renderAssignments(document.getElementById("practice-assignments"), assignments, {
+        uid: currentProfile?.paid || currentProfile?.fullAccess ? currentUser.uid : null,
+        progress: academic || currentProfile?.progress || {},
+        preview: !currentProfile?.paid && !currentProfile?.fullAccess,
+        full: !!currentProfile?.fullAccess,
+      });
+      root.querySelector("#practice-form")?.addEventListener("submit", submitRecord);
+      root.querySelectorAll("[data-revise]").forEach((button) => button.addEventListener("click", () => {
+        const record = records.find((item) => item.id === button.dataset.revise);
+        if (!record) return;
+        root.querySelector("#revision-of").value = record.id;
+        root.querySelector("#root-group").value = record.rootGroup || "";
+        root.querySelector("#red-flags").value = record.redFlags?.text || "";
+        root.querySelector("#practice-result").value = record.result || "";
+        root.querySelector("#practice-details").value = record.fields?.details || "";
+        root.querySelector("#consent").checked = record.consent === true;
+        root.querySelector("#full-cycle").checked = record.fullCycle === true;
+        root.querySelector("#ignored-flag").checked = record.redFlagIgnored === true;
+        root.querySelector("#practice-form-card").scrollIntoView({ behavior: "smooth" });
+      }));
     }
 
-    // Один обработчик на документ: список перерисовывается целиком после
-    // каждого изменения фильтра, и вешать слушатели на кнопки заново
-    // означало бы копить их пачками.
-    document.addEventListener("click", (e) => {
-      const f = e.target.closest("[data-status], [data-type]");
-      if (f) {
-        if (f.dataset.status) status = f.dataset.status;
-        if (f.dataset.type) type = f.dataset.type;
-        render();
-        return;
-      }
-      // Кнопка из блока «Сегодня» — открывает то же окно упражнения.
-      const run = e.target.closest("#today [data-run]");
-      if (run) {
-        const a = ALL.find((x) => x.id === run.dataset.run);
-        if (a) openAssignment(a, {
-          uid: admin ? null : uid,
-          moduleId: Number(run.dataset.mod),
-          progress,
-          onChange: render,
+    async function submitRecord(event) {
+      event.preventDefault();
+      const button = document.getElementById("practice-submit");
+      const error = document.getElementById("practice-error");
+      button.disabled = true;
+      button.textContent = t("practice.submitting");
+      error.hidden = true;
+      try {
+        await submitAcademicPracticeRecord({
+          stage: Number(academic?.stage || 0),
+          rootGroup: document.getElementById("root-group").value,
+          consent: document.getElementById("consent")?.checked === true,
+          fullCycle: document.getElementById("full-cycle")?.checked === true,
+          redFlags: { text: document.getElementById("red-flags").value.trim() },
+          redFlagIgnored: document.getElementById("ignored-flag").checked,
+          result: document.getElementById("practice-result").value.trim(),
+          fields: { details: document.getElementById("practice-details").value.trim() },
+          revisionOf: document.getElementById("revision-of").value || null,
         });
+        await loadAcademic();
+        render();
+      } catch (err) {
+        error.textContent = err.message;
+        error.hidden = false;
+        button.disabled = false;
+        button.textContent = t("practice.submit");
       }
-    });
+    }
 
-    let searchTimer = null;
-    document.getElementById("pr-search").addEventListener("input", (e) => {
-      clearTimeout(searchTimer);
-      const v = e.target.value.trim().toLowerCase();
-      searchTimer = setTimeout(() => { queryText = v; render(); }, 200);
-    });
+    async function loadAcademic() {
+      academic = await getAcademicProfile(currentUser.uid);
+      records = await listAcademicPracticeRecords();
+    }
 
     watchAuth(async (user) => {
-      if (user) {
-        // Без try/catch любая осечка сети оставляла страницу на слове
-        // «Загрузка…» навсегда — без объяснения и без выхода.
-        try {
-          admin = await isAdmin(user.uid);
-          uid = user.uid;
-          const profile = admin ? null : await getStudentProfile(user.uid);
-          progress = profile?.progress || {};
-          fullAccess = !!profile?.fullAccess;
-          unlockedOf = admin ? () => true : (id) => isModuleUnlocked(id, progress, fullAccess);
-        } catch (err) {
-          console.warn("practice: профиль не загрузился", err);
-          showLoadError(document.getElementById("pr-list"));
-          return;
-        }
-      } else {
-        // Гостю показываем весь список, но без отметок: упражнения — часть
-        // описания курса, прятать их за входом незачем. Открытым считаем
-        // только первый модуль, как и везде на сайте.
-        uid = null; admin = false; progress = {}; fullAccess = false;
-        unlockedOf = (id) => id <= 1;
-        const note = document.getElementById("guest-note");
-        note.textContent = t("practice.guestLead");
-        note.hidden = false;
+      if (!user) {
+        root.innerHTML = `<div class="card"><h2>${esc(t("practice.guestLead"))}</h2><a class="btn btn-primary" href="${withBase("/pages/auth/login.html")}">${esc(t("quiz.haveAccount"))}</a></div>`;
+        return;
       }
-      render();
+      currentUser = user;
+      try {
+        const [profile, admin] = await Promise.all([getStudentProfile(user.uid), isAdmin(user.uid)]);
+        currentProfile = profile;
+        if (!admin) {
+          try { await loadAcademic(); } catch (err) { console.warn("academic profile fallback", err); }
+        }
+        render();
+      } catch (err) {
+        console.warn("practice: init failed", err);
+        showLoadError(root);
+      }
     });
   </script>
 </body>

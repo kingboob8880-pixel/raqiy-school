@@ -7,13 +7,13 @@
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, addDoc,
   serverTimestamp, query, orderBy, where, arrayUnion, arrayRemove, onSnapshot,
-  writeBatch, getCountFromServer, limit, FieldPath,
+  writeBatch, getCountFromServer, limit,
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
-import { db, storage } from "./firebase-init.js?v=2";
+import { db, storage } from "./firebase-init.js?v=3";
+import { MODULES } from "../pages/js/modules-data.js?v=57";
 import {
   ref, uploadBytes, getDownloadURL,
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-storage.js";
-import { QUIZ_PASS_THRESHOLD } from "./firebase-config.js?v=3";
 // Уведомления теперь через Cloud Functions (functions/index.js)
 
 /** Сегодняшняя дата в виде "YYYY-MM-DD" (локальная, не UTC) — ключ для
@@ -21,40 +21,6 @@ import { QUIZ_PASS_THRESHOLD } from "./firebase-config.js?v=3";
 function todayKey() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-export async function markModuleProgress(uid, moduleId, status) {
-  await updateDoc(doc(db, "students", uid), {
-    [`progress.${moduleId}.status`]: status,
-    lastSeenAt: serverTimestamp(),
-    "progress.activityDates": arrayUnion(todayKey()),
-  });
-}
-
-export async function recordQuizResult(uid, moduleId, scoreRatio, studentName) {
-  const passed = scoreRatio >= QUIZ_PASS_THRESHOLD;
-  const update = {
-    [`progress.${moduleId}.quizScore`]: scoreRatio,
-    [`progress.${moduleId}.status`]: passed ? "done" : "in_progress",
-    lastSeenAt: serverTimestamp(),
-    "progress.activityDates": arrayUnion(todayKey()),
-  };
-  if (passed) update[`progress.${moduleId}.passedAt`] = serverTimestamp();
-  await updateDoc(doc(db, "students", uid), update);
-}
-
-/** Экзамен по отдельной книге (не по модулю целиком, project.md §5) —
- * bookKey — плоский ключ из pages/js/modules-data.js#bookKey(doc). */
-export async function recordBookQuizResult(uid, bookKey, scoreRatio, studentName) {
-  const passed = scoreRatio >= QUIZ_PASS_THRESHOLD;
-  const update = {
-    [`progress.books.${bookKey}.quizScore`]: scoreRatio,
-    [`progress.books.${bookKey}.status`]: passed ? "done" : "in_progress",
-    lastSeenAt: serverTimestamp(),
-    "progress.activityDates": arrayUnion(todayKey()),
-  };
-  if (passed) update[`progress.books.${bookKey}.passedAt`] = serverTimestamp();
-  await updateDoc(doc(db, "students", uid), update);
 }
 
 /** Дней подряд с активностью (тест сдавался/пересдавался), включая сегодня
@@ -320,14 +286,17 @@ export async function getFullBookContent(docId) {
   }
 }
 
-/** Чеклист самопроверки «Понял / Не понял» — заменяет прежние "Мои заметки"
- * (решение автора, 2026-07-22). understanding — объект { slug: true|false },
- * где slug — детерминированный ключ из текста h2/h3 заголовка урока. Хранится
- * в уже существующей структуре progress.books.{bookKey} — та же, что и
- * статус/результат теста, новой коллекции/правил не потребовалось. */
-export async function saveUnderstanding(uid, bookKey, understanding) {
-  await updateDoc(doc(db, "students", uid), {
-    [`progress.books.${bookKey}.understanding`]: understanding,
+/** Personal self-checks are isolated from legacy academic progress so a
+ * student cannot alter exam or module evidence through the profile document. */
+export async function getUnderstanding(uid, bookId) {
+  const snap = await getDoc(doc(db, "students", uid, "understanding", bookId));
+  return snap.exists() ? snap.data()?.value || null : null;
+}
+
+export async function saveUnderstanding(uid, bookId, understanding) {
+  await setDoc(doc(db, "students", uid, "understanding", bookId), {
+    value: understanding,
+    updatedAt: serverTimestamp(),
   });
 }
 
@@ -338,30 +307,26 @@ export function daysSince(timestamp) {
   return Math.floor(ms / (1000 * 60 * 60 * 24));
 }
 
-// 12 с 2026-09-23 — вместе с перестановкой продвинутого блока (было 11).
-const TOTAL_MODULES = 12;
+const TOTAL_MODULES = MODULES.length;
 
 export function computeOverallProgress(progress) {
   if (!progress) return 0;
-  const done = Object.values(progress).filter((m) => m.status === "done").length;
+  const done = progress.modules
+    ? Object.values(progress.modules).filter((module) => module.done === true).length
+    : Object.values(progress).filter((module) => module.status === "done").length;
   return Math.round((done / TOTAL_MODULES) * 100);
 }
 
 export function computeAverageScore(progress) {
   if (!progress) return null;
-  const scores = Object.values(progress).map((m) => m.quizScore).filter((s) => typeof s === "number");
+  const scores = progress.modules
+    ? [
+        ...Object.values(progress.bookPasses || {}).map((item) => item.score),
+        ...Object.values(progress.moduleExamPasses || {}).map((item) => item.score),
+      ].filter((score) => typeof score === "number")
+    : Object.values(progress).map((module) => module.quizScore).filter((score) => typeof score === "number");
   if (!scores.length) return null;
-  return Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 100);
-}
-
-/** Выдать/отозвать сертификат ученику вручную (кнопка в админ-панели).
- * Поле certificateGranted в students/{uid} — булево. Сертификат также
- * выдаётся автоматически при прохождении всех модулей (логика на клиенте
- * в student.html/certificate/index.html). */
-export async function setCertificateGranted(uid, granted) {
-  const update = { certificateGranted: granted };
-  if (granted) update.certificateGrantedAt = serverTimestamp();
-  await updateDoc(doc(db, "students", uid), update);
+  return Math.round((scores.reduce((sum, score) => sum + score, 0) / scores.length) * 100);
 }
 
 /** Дать/забрать доступ к скачиванию Rukya Pro вручную (кнопка в админ-панели).
@@ -376,11 +341,10 @@ export async function setRukyaProAccess(uid, granted) {
  *  тем ученикам, которых я выберу»).
  *
  *  Что снимает поле fullAccess:
- *    • порядок модулей — открыты все двенадцать, а не только следующий
- *      за сданным;
- *    • замок на упражнениях — не нужно сдавать экзамен книги;
- *    • пейвол — полный текст книг открыт, иначе «доступ ко всем модулям»
+ *    • только пейвол — полный текст книг открыт, иначе «доступ ко всем модулям»
  *      означал бы двенадцать страниц с урезанными отрывками.
+ *    • академические module/assignment gates не снимаются: покупка и ручной
+ *      доступ к контенту не заменяют server-verified mastery.
  *
  *  Почему отдельным полем, а не через paid. Оплата — факт о деньгах, по
  *  ней автор считает статистику и решает вопросы возврата. Выданный
@@ -416,26 +380,6 @@ export async function setFullAccess(uid, granted) {
  *
  * Заодно продлеваем стрик: практика — такая же активность, как сдача
  * экзамена, а до сих пор в журнал попадали только тесты. */
-export async function markAssignmentDone(uid, moduleId, assignId, allahAnswered) {
-  const update = {
-    [`progress.${moduleId}.doneAssignments`]: arrayUnion(assignId),
-    lastSeenAt: serverTimestamp(),
-    "progress.activityDates": arrayUnion(todayKey()),
-  };
-  if (allahAnswered) {
-    update[`progress.${moduleId}.answeredAssignments`] = arrayUnion(assignId);
-  }
-  await updateDoc(doc(db, "students", uid), update);
-}
-
-/** Снять отметку — нажали по ошибке. Свидетельство «Аллах ответил» снимаем
- * вместе с ней: держать его у невыполненного задания бессмысленно. */
-export async function unmarkAssignmentDone(uid, moduleId, assignId) {
-  await updateDoc(doc(db, "students", uid), {
-    [`progress.${moduleId}.doneAssignments`]: arrayRemove(assignId),
-    [`progress.${moduleId}.answeredAssignments`]: arrayRemove(assignId),
-  });
-}
 
 // ---------------------------------------------------------------------------
 // Журнал выполнения упражнения (решение автора 2026-07-27).
@@ -459,48 +403,19 @@ export async function unmarkAssignmentDone(uid, moduleId, assignId) {
 // обратных кавычек; собирать такой путь строкой значит рано или поздно
 // получить неверный сегмент. FieldPath принимает сегменты списком и
 // ничего не разбирает — поэтому здесь только он.
-function logPath(moduleId, assignId, leaf) {
-  return new FieldPath("progress", String(moduleId), "log", assignId, leaf);
-}
+
 
 /** Отметить сегодняшний день выполненным. arrayUnion, а не push: два
  *  нажатия за день не должны давать два дня в серии. */
-export async function logAssignmentDay(uid, moduleId, assignId) {
-  await updateDoc(doc(db, "students", uid),
-    logPath(moduleId, assignId, "days"), arrayUnion(todayKey()),
-    "lastSeenAt", serverTimestamp(),
-    "progress.activityDates", arrayUnion(todayKey()));
-}
+
 
 /** Снять сегодняшний день — нажали по ошибке. Задним числом дни не
  *  снимаем: подправленная серия перестаёт что-либо значить. */
-export async function unlogAssignmentDay(uid, moduleId, assignId) {
-  await updateDoc(doc(db, "students", uid),
-    logPath(moduleId, assignId, "days"), arrayRemove(todayKey()));
-}
+
 
 /** Наблюдение ученика. Хранится с датой и только дописывается: смысл
  *  записей в том, чтобы через неделю увидеть динамику, а переписанная
  *  задним числом запись динамику стирает. */
-export async function saveAssignmentNote(uid, moduleId, assignId, text) {
-  const clean = String(text || "").trim().slice(0, 1000);
-  if (!clean) return;
-  await updateDoc(doc(db, "students", uid),
-    logPath(moduleId, assignId, "notes"), arrayUnion({ d: todayKey(), text: clean }),
-    "lastSeenAt", serverTimestamp(),
-    "progress.activityDates", arrayUnion(todayKey()));
-}
-
-/** Текущее состояние окна: отмеченные шаги, счётчик, выбранная ступень.
- *  patch — любые из { step, count, target }. */
-export async function saveAssignmentState(uid, moduleId, assignId, patch) {
-  const args = [];
-  for (const leaf of ["step", "count", "target"]) {
-    if (patch[leaf] !== undefined) args.push(logPath(moduleId, assignId, leaf), patch[leaf]);
-  }
-  if (!args.length) return;
-  await updateDoc(doc(db, "students", uid), ...args);
-}
 
 // ---------------------------------------------------------------------------
 // Привязка Telegram (запрос автора 2026-07-27: «чтобы ученики могли
@@ -551,27 +466,6 @@ export function watchCases(uid, onChange, onError) {
   return onSnapshot(q, (snap) => {
     onChange(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
   }, (err) => { console.warn("watchCases", err); onError?.(err); });
-}
-
-/** Новый разбор. Номер — следующий по порядку: он попадает и в заголовок у
- *  наставника, и в «случай 2 из 3» у ученика. */
-export async function createCase(uid, n) {
-  const ref = await addDoc(collection(db, "students", uid, "cases"), {
-    n, status: "draft", fields: {}, createdAt: serverTimestamp(),
-  });
-  return ref.id;
-}
-
-export async function saveCaseDraft(uid, caseId, fields) {
-  await updateDoc(doc(db, "students", uid, "cases", caseId), {
-    fields, updatedAt: serverTimestamp(),
-  });
-}
-
-export async function submitCase(uid, caseId, fields) {
-  await updateDoc(doc(db, "students", uid, "cases", caseId), {
-    fields, status: "submitted", submittedAt: serverTimestamp(),
-  });
 }
 
 /** Живая подписка на общую ленту достижений (запрос автора «пусть будет
@@ -682,45 +576,3 @@ export async function listStudentCases(uid) {
   const snap = await getDocs(query(collection(db, "students", uid, "cases"), orderBy("n", "asc")));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
-
-/** Заключение наставника: принять или вернуть на доработку.
- *
- *  ⚠️ Число принятых ПЕРЕСЧИТЫВАЕТСЯ ЗАПРОСОМ, а не увеличивается на
- *  единицу. Иначе повторная выдача вердикта по одному и тому же разбору
- *  засчитала бы его дважды — и ученик получил бы допуск к практике за два
- *  случая вместо трёх.
- *
- *  via: "site" — метка для триггера уведомлений: сообщение ученику шлёт
- *  сервер, но только для вердиктов с сайта. Вердикты из бота бот отправляет
- *  сам, и без этой метки ученик получал бы их дважды.
- */
-export async function setCaseVerdict(uid, caseId, accept, text, reviewerUid) {
-  const ref = doc(db, "students", uid, "cases", caseId);
-  await updateDoc(ref, {
-    status: accept ? "accepted" : "returned",
-    verdict: { text, at: new Date(), via: "site" },
-    reviewedAt: serverTimestamp(),
-    reviewedBy: reviewerUid || null,
-  });
-
-  if (!accept) return { accepted: null };
-
-  const done = await getDocs(query(
-    collection(db, "students", uid, "cases"),
-    where("status", "==", "accepted"),
-  ));
-  const accepted = done.size;
-  await updateDoc(doc(db, "students", uid), {
-    supervision: {
-      accepted,
-      status: accepted >= CASES_REQUIRED_COUNT ? "passed" : "in_review",
-      updatedAt: serverTimestamp(),
-    },
-  });
-  return { accepted };
-}
-
-// Порог продублирован числом намеренно: integration/ не импортирует из
-// pages/, иначе клиентские хелперы начнут зависеть от страниц. Значение
-// одно на проект — pages/js/case-form.js, CASES_REQUIRED.
-const CASES_REQUIRED_COUNT = 3;

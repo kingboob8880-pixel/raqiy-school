@@ -310,12 +310,13 @@
   <div id="site-footer"></div>
 
   <script type="module">
-    import { renderHeader, renderFooter } from "../js/layout.js?v=42";
-    import { MODULES, isModuleUnlocked } from "../js/modules-data.js?v=54";
+    import { renderHeader, renderFooter } from "../js/layout.js?v=43";
+    import { MODULES, isModuleUnlocked } from "../js/modules-data.js?v=57";
     import { statusBadgeHtml } from "../js/markdown-loader.js?v=40";
-    import { t, getLang, moduleTitle, lessonTitle, localLevel } from "../js/i18n.js?v=42";
+    import { t, getLang, moduleTitle, lessonTitle, localLevel } from "../js/i18n.js?v=45";
     import { withBase } from "../js/base-path.js?v=6";
-    import { watchAuth, getStudentProfile, isAdmin } from "../../integration/auth.js?v=15";
+    import { watchAuth, getStudentProfile, isAdmin } from "../../integration/auth.js?v=16";
+    import { getAcademicProfile } from "../../integration/academic.js?v=3";
     import { initCommunityFeed, stopCommunityFeed } from "../js/community-feed.js?v=10";
     import { openModuleIntro } from "../js/module-intro.js?v=14";
 
@@ -363,15 +364,13 @@
     let currentUser = null;
     let currentProgress = null;
     let currentIsAdmin = false;
-    // Доступ, выданный автором вручную (поле fullAccess, 2026-07-27).
-    let currentFullAccess = false;
     let activeLevel = "all";
 
     function isUnlocked(m) {
-      return !currentUser || currentIsAdmin || isModuleUnlocked(m.id, currentProgress, currentFullAccess);
+      return !currentUser || currentIsAdmin || isModuleUnlocked(m.id, currentProgress);
     }
     function isDone(m) {
-      return currentProgress?.[m.id]?.status === "done";
+      return currentProgress?.modules?.[m.id]?.done === true;
     }
     /** Статус модуля для карточки. «Сейчас» — ПЕРВЫЙ открытый несданный:
      *  их не может быть двое, иначе подсказка «продолжай отсюда» теряет
@@ -708,15 +707,14 @@
       if (!user) {
         currentProgress = null;
         currentIsAdmin = false;
-        currentFullAccess = false;
         // Гостю ленту не показываем: правила Firestore пускают в неё только
         // вошедших, и подписка всё равно упала бы на правах.
         stopCommunityFeed();
       } else {
         const [profile, admin] = await Promise.all([getStudentProfile(user.uid), isAdmin(user.uid)]);
-        currentProgress = profile?.progress || {};
+        currentProgress = { modules: {}, bookPasses: {}, moduleExamPasses: {}, assignmentPasses: {}, passport: {}, credentials: [] };
+        try { currentProgress = await getAcademicProfile(user.uid); } catch (err) { console.warn("academic profile unavailable; gates fail closed", err); }
         currentIsAdmin = admin;
-        currentFullAccess = !!profile?.fullAccess;
         initCommunityFeed(document.getElementById("community-feed"), user.uid);
       }
       renderList(document.getElementById("module-search").value);

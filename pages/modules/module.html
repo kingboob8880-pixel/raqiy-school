@@ -30,17 +30,18 @@
   <div id="site-footer"></div>
 
   <script type="module">
-    import { renderHeader, renderFooter } from "../js/layout.js?v=42";
-    import { getModule, bookKey, isModuleUnlocked } from "../js/modules-data.js?v=54";
+    import { renderHeader, renderFooter } from "../js/layout.js?v=43";
+    import { getModule, bookKey, isModuleUnlocked } from "../js/modules-data.js?v=57";
     import { loadMarkdownDoc, statusBadgeHtml, renderDocInto, applyPaywall, applyRegisterWall, setupSelfCheck, enhanceDuaBlocks, enhanceContentLinks, addReadingAids, staggerReveal, renderMarkdown } from "../js/markdown-loader.js?v=40";
-    import { t, getLang, moduleTitle, lessonTitle, localLevel } from "../js/i18n.js?v=42";
+    import { t, getLang, moduleTitle, lessonTitle, localLevel } from "../js/i18n.js?v=45";
     import { printBarHtml, wirePrintBar } from "../js/print-doc.js?v=13";
     import { setupReadingPosition } from "../js/reading-position.js?v=11";
-    import { ASSIGNMENTS } from "../js/assignments-data.js?v=14";
-    import { renderAssignments } from "../js/assignments-ui.js?v=11";
+    import { ASSIGNMENTS } from "../js/assignments-data.js?v=15";
+    import { renderAssignments } from "../js/assignments-ui.js?v=12";
     import { withBase } from "../js/base-path.js?v=6";
-    import { watchAuth, getStudentProfile, isAdmin } from "../../integration/auth.js?v=15";
-    import { getFullBookContent, saveUnderstanding } from "../../integration/firestore.js?v=29";
+    import { watchAuth, getStudentProfile, isAdmin } from "../../integration/auth.js?v=16";
+    import { getFullBookContent, getUnderstanding, saveUnderstanding } from "../../integration/firestore.js?v=31";
+    import { getAcademicProfile } from "../../integration/academic.js?v=3";
 
     renderHeader("learn");
     renderFooter();
@@ -57,14 +58,14 @@
     // приглушённая строка. Разметка — design/base.css (.lesson-list/.lesson-link).
     function lessonMetaHtml(l, progress) {
       const hasQuiz = !!l.exam;
-      const done = progress?.books?.[bookKey(l.doc)]?.status === "done";
+      const done = progress?.bookPasses?.[bookKey(l.doc)]?.passedAt != null;
       if (done) return `<span class="lesson-link__meta">${t("lesson.done")}</span>`;
       if (hasQuiz) return `<span class="lesson-link__meta">${t("lesson.exam")}</span>`;
       return "";
     }
 
     function lessonLinkHtml(l, i, progress) {
-      const done = progress?.books?.[bookKey(l.doc)]?.status === "done";
+      const done = progress?.bookPasses?.[bookKey(l.doc)]?.passedAt != null;
       return `
         <li><a class="lesson-link${done ? " lesson-link--done" : ""}" href="../book.html?doc=${encodeURIComponent(l.doc)}">
           <span class="lesson-link__marker" aria-hidden="true">${i + 1}</span>
@@ -202,10 +203,12 @@
             root.prepend(warn);
             return;
           }
-          // Module lock check — students cannot access module N+1 until module N quiz is passed
-          // fullAccess — доступ, выданный автором вручную (2026-07-27).
+          let learning = { modules: {}, bookPasses: {}, moduleExamPasses: {}, assignmentPasses: {}, passport: {}, credentials: [] };
+          try { learning = await getAcademicProfile(user.uid); } catch (err) { console.warn("academic profile unavailable; gates fail closed", err); }
+          // Module lock check — students cannot access module N+1 until module N is verified.
+          // fullAccess открывает контент, но не обходит verified module gate.
           const fullAccess = !!profile?.fullAccess;
-          if (!admin && !isModuleUnlocked(mod.id, profile?.progress, fullAccess)) {
+          if (!admin && !isModuleUnlocked(mod.id, learning)) {
             root.innerHTML = `
               <div class="card" style="text-align:center; padding: var(--rp-space-6);">
                 <p style="font-size:2rem;">🔒</p>
@@ -220,12 +223,20 @@
           // Самопроверка — та же общая функция, что на book.html (js/markdown-loader.js).
           const noteRoot = document.getElementById("module-note");
           if (noteRoot) {
-            setupSelfCheck(noteRoot, bodyEl, profile?.progress?.books?.[bookKey(mod.doc)]?.understanding,
+            let understanding = profile?.progress?.books?.[bookKey(mod.doc)]?.understanding;
+            try { understanding = (await getUnderstanding(user.uid, bookKey(mod.doc))) || understanding; } catch (err) { console.warn("understanding fallback", err); }
+            setupSelfCheck(noteRoot, bodyEl, understanding,
               (u) => saveUnderstanding(user.uid, bookKey(mod.doc), u));
           }
           try {
             if (bodyEl && unlocked) {
               const full = await getFullBookContent(bookKey(mod.doc));
+              if (doc.meta?.preview === "true" || doc.meta?.preview === true) {
+                if (!full?.body) {
+                  bodyEl.innerHTML = `<div class="card"><p class="field-error">Полный текст временно недоступен. Проверьте подключение и повторите позже.</p></div>`;
+                  return;
+                }
+              }
               if (full?.body) {
                 bodyEl.innerHTML = renderMarkdown(full.body) ?? bodyEl.innerHTML;
                 bodyEl.querySelectorAll("table").forEach((table) => {
@@ -261,7 +272,7 @@
               {
                 uid: admin ? null : user.uid,
                 moduleId: mod.id,
-                progress: profile?.progress || {},
+                progress: learning || {},
                 heading: t("module.assignments"),
                 // Админ смотрит курс, а не проходит его: отметка ему
                 // недоступна, но кнопки видны — иначе карточка выглядит
@@ -282,7 +293,7 @@
             });
             printBar.hidden = false;
           }
-          if (mod.lessons.length) renderLessons(profile?.progress);
+          if (mod.lessons.length) renderLessons(learning);
         });
       }).catch((err) => {
         const docRoot = document.getElementById("module-doc");

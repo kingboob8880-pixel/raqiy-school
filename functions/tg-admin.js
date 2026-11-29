@@ -17,7 +17,6 @@
 // управление попадает сюда. Внутри этого файла проверки роли НЕТ — если
 // когда-нибудь появится второй admin-чат, проверку добавлять надо там же,
 // в одном месте, а не рассыпать по обработчикам.
-const { FieldValue } = require("firebase-admin/firestore");
 const COURSE = require("./course-data.json");
 
 let deps = null; // { tg, db, CHAT, logger }
@@ -26,6 +25,7 @@ function init(d) { deps = d; }
 const PAGE = 8;              // учеников на страницу
 const TOTAL_MODULES = COURSE.modules.length;
 const SILENT_DAYS = 7;       // после скольких дней молчания ученик в списке
+const SITE = process.env.SITE_URL || "https://rukya-school.web.app";
 
 function esc(s) {
   return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -60,22 +60,22 @@ function fmtDate(ts) {
 
 async function allStudents() {
   const snap = await deps.db.collection("students").get();
-  return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+  return Promise.all(snap.docs.map(async (doc) => {
+    let academicProfile = null;
+    try { academicProfile = await deps.academic.getProfile(doc.id); } catch (e) { deps.logger.warn("academic profile", e); }
+    return { uid: doc.id, academicProfile, ...doc.data() };
+  }));
 }
 
 /** Сводка по одному ученику. Считаем здесь, а не при показе: одни и те же
  *  числа нужны и списку, и карточке, и мониторингу. */
 function summarize(s) {
-  const pr = s.progress || {};
-  const modules = Object.entries(pr)
-    .filter(([k, v]) => !["activityDates", "books"].includes(k) && v && typeof v === "object");
-
-  const modulesDone = modules.filter(([, v]) => v.status === "done").length;
-  const booksDone = Object.values(pr.books || {}).filter((b) => b?.status === "done").length;
-  let tasksDone = 0;
-  for (const [, v] of modules) tasksDone += (v.doneAssignments || []).length;
-
-  const scores = Object.values(pr.books || {}).map((b) => b?.quizScore).filter((x) => typeof x === "number");
+  const pr = s.academicProfile || s.progress || {};
+  const modules = Object.entries(pr.modules || {});
+  const modulesDone = modules.filter(([, module]) => module.done).length;
+  const booksDone = Object.keys(pr.bookPasses || {}).length;
+  const tasksDone = Object.keys(pr.assignmentPasses || {}).length;
+  const scores = [...Object.values(pr.bookPasses || {}).map((item) => item.score), ...Object.values(pr.moduleExamPasses || {}).map((item) => item.score)].filter((x) => typeof x === "number");
   const avg = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length * 100) : null;
 
   return {
@@ -164,6 +164,7 @@ async function screenCard(uid) {
   const snap = await deps.db.doc(`students/${uid}`).get();
   if (!snap.exists) { await send("Ученик не найден.", [[{ text: "‹ Меню", callback_data: "a" }]]); return; }
   const s = { uid, ...snap.data() };
+  try { s.academicProfile = await deps.academic.getProfile(uid); } catch (e) { deps.logger.warn("academic profile", e); }
   const x = summarize(s);
 
   const text = [
@@ -178,8 +179,8 @@ async function screenCard(uid) {
     `Последний визит: ${fmtDate(s.lastSeenAt)}${x.silent >= SILENT_DAYS ? ` — молчит ${x.silent} дн.` : ""}`,
     `Записан: ${fmtDate(s.createdAt)}${s.registeredVia === "telegram" ? " (через бота)" : ""}`,
     `Telegram: ${x.inTelegram ? "привязан" : "нет"}`,
-    `Супервизия: ${(s.supervision?.accepted || 0)} из ${CASES_REQUIRED}${(s.supervision?.accepted || 0) >= CASES_REQUIRED ? " — допущен" : ""}`,
-    s.certificateGranted ? "Сертификат: выдан" : "",
+    `Паспорт: ступень ${s.academicProfile?.stage || 0} · Супервизия: ${s.academicProfile?.passportCounters?.acceptedCases || 0} из ${CASES_REQUIRED}`,
+    s.academicProfile?.credentials?.length ? `Сертификаты: ${s.academicProfile.credentials.map((item) => item.type).join(", ")}` : "",
     s.rukyaProAccess ? "RUKYA Pro: открыт" : "",
   ].filter(Boolean).join("\n");
 
@@ -190,7 +191,7 @@ async function screenCard(uid) {
     [s.fullAccess
       ? { text: "🔒 Закрыть полный доступ", callback_data: `ax:${uid}` }
       : { text: "🔓 Открыть всё без оплаты", callback_data: `ax:${uid}` }],
-    [{ text: s.certificateGranted ? "🎓 Отозвать сертификат" : "🎓 Выдать сертификат", callback_data: `ag:${uid}` }],
+    [{ text: "🎓 Академический профиль", url: `${SITE}/pages/dashboard/admin.html` }],
     [{ text: s.rukyaProAccess ? "📥 Закрыть RUKYA Pro" : "📥 Открыть RUKYA Pro", callback_data: `ar:${uid}` }],
     [{ text: "💬 Написать", callback_data: `aw:${uid}` }, { text: "📈 Подробно", callback_data: `am:${uid}` }],
     [{ text: "🗑 Удалить", callback_data: `ad:${uid}` }],
@@ -204,16 +205,17 @@ async function screenDetail(uid) {
   const snap = await deps.db.doc(`students/${uid}`).get();
   if (!snap.exists) return;
   const s = snap.data();
-  const pr = s.progress || {};
+  let pr = s.progress || {};
+  try { pr = await deps.academic.getProfile(uid); } catch (e) { deps.logger.warn("academic profile", e); }
 
   const lines = [`<b>${esc(s.name || "—")}</b> — по модулям`, ""];
   for (let i = 1; i <= TOTAL_MODULES; i++) {
-    const m = pr[i] || {};
-    const done = m.status === "done";
-    const started = m.status === "in_progress" || (m.doneAssignments || []).length;
+    const m = pr.modules?.[i] || {};
+    const done = m.done === true;
+    const started = !done && ((m.missingBooks?.length || 0) < (COURSE.modules[i - 1]?.lessons.length || 0) || (m.missingAssignments?.length || 0) > 0);
     const mark = done ? "✅" : started ? "▶️" : "▫️";
-    const score = typeof m.quizScore === "number" ? ` · ${Math.round(m.quizScore * 100)}%` : "";
-    const tasks = (m.doneAssignments || []).length;
+    const score = pr.moduleExamPasses?.[i]?.score != null ? ` · ${Math.round(pr.moduleExamPasses[i].score * 100)}%` : "";
+    const tasks = (COURSE.modules[i - 1]?.requiredAssignmentIds?.length || 0) - (m.missingAssignments?.length || 0);
     lines.push(`${mark} Модуль ${i}${score}${tasks ? ` · упражнений ${tasks}` : ""}`);
   }
 
@@ -240,7 +242,6 @@ async function toggle(uid, field, onText, offText) {
 
   const upd = { [field]: now };
   if (field === "fullAccess" && now) upd.fullAccessAt = new Date();
-  if (field === "certificateGranted" && now) upd.certificateGrantedAt = new Date();
   await ref.update(upd);
 
   await screenCard(uid);
@@ -321,7 +322,7 @@ async function screenStats() {
 
   const paid = list.filter((s) => s.paid).length;
   const full = list.filter((s) => s.fullAccess).length;
-  const certs = list.filter((s) => s.certificateGranted).length;
+  const certs = list.filter((s) => s.academicProfile?.credentials?.length).length;
   const inTg = list.filter((s) => s.tgChatId).length;
   const viaTg = list.filter((s) => s.registeredVia === "telegram").length;
   const silent = sum.filter((x) => x.silent !== null && x.silent >= SILENT_DAYS).length;
@@ -434,7 +435,8 @@ async function screenCase(uid, caseId) {
   if (!cs.exists) { await send("Разбор не найден.", [[{ text: "‹ Меню", callback_data: "a" }]]); return; }
   const c = cs.data();
   const s = st.exists ? st.data() : {};
-  const accepted = s.supervision?.accepted || 0;
+  let accepted = s.supervision?.accepted || 0;
+  try { accepted = (await deps.academic.getProfile(uid)).passportCounters?.acceptedCases || 0; } catch (e) { deps.logger.warn("academic profile", e); }
 
   const parts = [
     `<b>${esc(s.name || s.email || uid)}</b> — случай ${c.n} из ${CASES_REQUIRED}`,
@@ -477,66 +479,97 @@ async function askVerdict(uid, caseId, accept) {
     awaiting: `verdict:${accept ? "a" : "b"}:${uid}:${caseId}`, ts: Date.now(),
   });
   await send(accept
-    ? "✍️ Напишите заключение — что сделано верно и на что обратить внимание дальше."
+    ? "✍️ Пришлите строкой: 8 баллов 0–3 (намерение, визуализация, концентрация, голос, энергия, воля, связь, спецификация), затем | и 4 Gate 0/1 (безопасность, чтение, этика, правдивость). После строки добавьте заключение от 20 символов.\nПример: 2 2 2 2 2 2 2 2 | 1 1 1 1 — Все поля разбора проверены, замечаний нет."
     : "✍️ Напишите замечание — что именно доработать в разборе.",
     [[{ text: "Отмена", callback_data: `sr:${uid}:${caseId}` }]]);
 }
 
-async function applyVerdict(uid, caseId, accept, text) {
-  const ref = deps.db.doc(`students/${uid}/cases/${caseId}`);
-  await ref.update({
-    status: accept ? "accepted" : "returned",
-    verdict: { text, at: new Date() },
-    reviewedAt: new Date(),
-  });
-  await deps.db.doc("bot_state/admin").set({ awaiting: null });
+function parseRubric(text) {
+  const line = String(text || "").split(/\r?\n/)[0];
+  const match = line.match(/^\s*([0-3](?:\s+[0-3]){7})\s*\|\s*([01](?:\s+[01]){3})(?:\s*[—–-]\s*(.*))?\s*$/);
+  if (!match || (match[3] || "").trim().length < 20) return null;
+  const keys = ["intention", "visualization", "concentration", "voice", "energy", "will", "connectionWithAllah", "specification"];
+  const gates = ["safety", "readingAccuracy", "ethics", "truthfulness"];
+  return {
+    scores: Object.fromEntries(keys.map((key, index) => [key, Number(match[1].split(/\s+/)[index])])),
+    criticalGates: Object.fromEntries(gates.map((key, index) => [key, match[2].split(/\s+/)[index] === "1"])),
+    findings: (match[3] || "").trim(),
+  };
+}
 
-  const cs = await ref.get();
-  const c = cs.data();
+async function reviewerUid() {
+  if (deps.adminUid) return deps.adminUid;
+  const admins = await deps.db.collection("admins").limit(1).get();
+  return admins.empty ? null : admins.docs[0].id;
+}
 
-  if (accept) {
-    // Пересчитываем по факту, а не увеличиваем счётчик: повторная выдача
-    // вердикта не должна засчитать один и тот же разбор дважды.
-    const all = await deps.db.collection(`students/${uid}/cases`).where("status", "==", "accepted").get();
-    const accepted = all.size;
-    const passed = accepted >= CASES_REQUIRED;
-    await deps.db.doc(`students/${uid}`).update({
-      supervision: { accepted, status: passed ? "passed" : "in_review", updatedAt: new Date() },
-    });
-    await send(passed
-      ? `✅ Принято. Разборов принято: ${accepted} из ${CASES_REQUIRED} — ученик допущен к практике.`
-      : `✅ Принято. Разборов принято: ${accepted} из ${CASES_REQUIRED}.`,
-      [[{ text: "‹ Очередь", callback_data: "sq" }], [{ text: "Ученик", callback_data: `ac:${uid}` }]]);
-  } else {
-    await send("↩️ Возвращено на доработку.",
-      [[{ text: "‹ Очередь", callback_data: "sq" }]]);
+async function askLegacyException(uid) {
+  const snap = await deps.db.doc(`students/${uid}`).get();
+  if (!snap.exists) { await send("Ученик не найден."); return; }
+  await deps.db.doc("bot_state/admin").set({ awaiting: `legacy:${uid}`, ts: Date.now() });
+  await send("Историческое исключение не подтверждает mastery. Пришлите причину | дату окончания (ГГГГ-ММ-ДД).",
+    [[{ text: "Отмена", callback_data: `ac:${uid}` }]]);
+}
+
+async function issueLegacyException(uid, text) {
+  const reviewer = await reviewerUid();
+  if (!reviewer) { await send("Не найден Firebase UID администратора. Задайте TG_ADMIN_UID или создайте admins/{uid}."); return; }
+  const separator = text.indexOf("|");
+  const reason = separator >= 0 ? text.slice(0, separator).trim() : "";
+  const expiresAt = separator >= 0 ? text.slice(separator + 1).trim() : "";
+  if (!reason || !/^\d{4}-\d{2}-\d{2}$/.test(expiresAt) || Date.parse(expiresAt) <= Date.now()) {
+    await send("Нужны причина и будущая дата в формате ГГГГ-ММ-ДД, разделённые |."); return;
   }
+  try {
+    await deps.academic.issueLegacyException(reviewer, { studentUid: uid, reason, expiresAt });
+    await deps.db.doc("bot_state/admin").set({ awaiting: null });
+    await send("Историческое исключение выдано и записано в аудит.", [[{ text: "К карточке", callback_data: `ac:${uid}` }]]);
+  } catch (error) {
+    await send(`Не удалось выдать исключение: ${esc(error.message || "ошибка сервера")}`);
+  }
+}
 
-  // Ученику — заключение целиком, в Telegram и в колокольчик на сайте.
-  // Отдельным сообщением, а не превью: слова наставника здесь и есть суть.
+async function applyVerdict(uid, caseId, accept, text) {
+  const reviewer = await reviewerUid();
+  if (!reviewer) { await send("Не найден Firebase UID администратора. Задайте TG_ADMIN_UID или создайте admins/{uid}."); return; }
+  const rubric = accept ? parseRubric(text) : null;
+  if (accept && (!rubric || rubric.findings.length < 20)) { await send("Неверный формат. Нужны 8 баллов 0–3, затем | и 4 Gate 0/1 и заключение от 20 символов. Повторите."); return; }
+  const ref = deps.db.doc(`students/${uid}/cases/${caseId}`);
+  const c = (await ref.get()).data();
+  try {
+    await deps.academic.createAssessment(reviewer, {
+      studentUid: uid,
+      type: "case_review",
+      subjectId: caseId,
+      stage: 4,
+      rootGroup: c.rootGroup || null,
+      scores: rubric?.scores || {},
+      criticalGates: rubric?.criticalGates || {},
+      decision: accept ? "accepted" : "returned",
+      findings: rubric?.findings || text,
+      attested: true,
+    });
+  } catch (error) {
+    await deps.db.doc("bot_state/admin").set({ awaiting: null });
+    await send(`Не удалось сохранить оценку: ${esc(error.message || "ошибка сервера")}`);
+    return;
+  }
+  await deps.db.doc("bot_state/admin").set({ awaiting: null });
+  const profile = await deps.academic.getProfile(uid);
+  await send(accept
+    ? `✅ Принято. Разборов принято: ${profile.passportCounters?.acceptedCases || 0} из ${CASES_REQUIRED}. Финальный допуск определяется паспортом.`
+    : "↩️ Возвращено на доработку.",
+    [[{ text: "‹ Очередь", callback_data: "sq" }], [{ text: "Ученик", callback_data: `ac:${uid}` }]]);
+
   const link = await deps.db.collection("tgUsers").where("uid", "==", uid).limit(1).get();
   if (!link.empty) {
     await deps.tg("sendMessage", {
       chat_id: link.docs[0].id,
-      text: [
-        accept ? `✅ <b>Случай ${c.n} принят</b>` : `↩️ <b>Случай ${c.n} возвращён на доработку</b>`,
-        "", "<b>Заключение наставника</b>", esc(text),
-      ].join("\n"),
+      text: [accept ? `✅ <b>Случай ${c.n} принят</b>` : `↩️ <b>Случай ${c.n} возвращён на доработку</b>`, "", "<b>Заключение наставника</b>", esc(rubric?.findings || text)].join("\n"),
       parse_mode: "HTML",
-      reply_markup: { inline_keyboard: [
-        [{ text: "🎓 Супервизия", callback_data: "sv" }],
-        [{ text: "Меню", callback_data: "m" }],
-      ]},
+      reply_markup: { inline_keyboard: [[{ text: "🎓 Супервизия", callback_data: "sv" }], [{ text: "Меню", callback_data: "m" }]] },
     });
   }
-  await deps.db.collection(`students/${uid}/notifications`).add({
-    type: "supervision",
-    title: accept ? `Случай ${c.n} принят` : `Случай ${c.n} возвращён на доработку`,
-    body: text.slice(0, 200),
-    link: "/pages/supervision/index.html",
-    read: false,
-    createdAt: new Date(),
-  });
 }
 
 // ───────────────────────────────── маршрутизация
@@ -552,6 +585,7 @@ async function onMessage(msg) {
 
   if (awaiting === "search") { await doSearch(text); return true; }
   if (awaiting?.startsWith?.("write:")) { await doWrite(awaiting.slice(6), text); return true; }
+  if (awaiting?.startsWith?.("legacy:")) { await issueLegacyException(awaiting.slice(7), text); return true; }
   if (awaiting?.startsWith?.("verdict:")) {
     const [, mode, uid, caseId] = awaiting.split(":");
     await applyVerdict(uid, caseId, mode === "a", text);
@@ -584,6 +618,7 @@ async function onCallback(cb) {
     sr:   async () => screenCase(rest[0], rest[1]),
     sa:   async () => askVerdict(rest[0], rest[1], true),
     sb:   async () => askVerdict(rest[0], rest[1], false),
+    cert: async () => askLegacyException(rest[0]),
     noop: async () => {},
   };
 
@@ -600,7 +635,6 @@ async function onCallback(cb) {
   const toggles = {
     ap: ["paid", "✅ Оплата подтверждена", "❌ Оплата снята"],
     ax: ["fullAccess", "🔓 Открыт весь курс", "🔒 Полный доступ закрыт"],
-    ag: ["certificateGranted", "🎓 Сертификат выдан", "🎓 Сертификат отозван"],
     ar: ["rukyaProAccess", "📥 RUKYA Pro открыт", "📥 RUKYA Pro закрыт"],
   };
   if (toggles[head]) {
@@ -617,4 +651,4 @@ async function onCallback(cb) {
   return false;
 }
 
-module.exports = { init, onMessage, onCallback, summarize, line, FILTERS };
+module.exports = { init, onMessage, onCallback, summarize, line, FILTERS, parseRubric, askLegacyException };

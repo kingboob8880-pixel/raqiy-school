@@ -1318,6 +1318,53 @@ RUKYA Pro жёстко ограничен localhost (`Final.md`, §12.1). Пуб
 Сайт собирается в `public/`, страницы проходят дымовой прогон, а регрессионные тесты
 проверяют реестр, ссылки, задания, квизы, счётчики и Telegram-логику.
 
+### Аудит «от новичка до мастера» — реализованная модель
+
+- `academic-policy.json` + `functions/academic-policy.js` задают порог 70%, все
+  critical questions, модульные gates, паспорт Stages 0–4, рубрику из восьми
+  компонентов, четыре независимых critical gate, калибровку, 90-дневный трек и
+  интервалы повторения 1/7/30/90 дней.
+- `functions/academic-service.js` — общий серверный источник для сайта и Telegram:
+  immutable exam bank/policy snapshot на попытку, server scoring, idempotent
+  submission, задания, practice records, cases, mentor assessments, oral defense,
+  observed session, capstone, credentials, master track и repetition. UID берётся
+  только из Auth; legacy metadata не открывает академические prerequisites.
+- `functions/course-data.json` сгенерирован из 116 уроков: 144 модульных вопроса,
+  821 книжный вопрос, стабильные question/option ID, critical flags, source anchors
+  и bank hash. Ответы не попадают в `public/`.
+- Веб-интерфейс использует academic profile для модулей, заданий, паспорта,
+  супервизии и сертификата. `fullAccess` и legacy `done` не выдают verified 100%.
+  Личная самопроверка вынесена в `students/{uid}/understanding/{bookId}`.
+- Кабинет наставника показывает review queue, задания/практику/случаи, рубрику,
+  устную защиту и наблюдаемый сеанс без медиа. `staff/{uid}` отделён от
+  коммерческих прав админа; финальные оценки требуют калибровки.
+- Telegram использует тот же academic service. Старые answer-bearing states
+  инвалидируются, уведомления об оценках идемпотентны, а старый certificate toggle
+  заменён аудированным `legacy_exception` с причиной и сроком.
+- Firestore rules запрещают клиентскую запись academic evidence и exam keys,
+  ограничивают legacy profile fields и сохраняют коммерческую защиту.
+- Paid-content seed dry-run по умолчанию, hash-aware, с quarantine; production
+  build fail-closed до миграции. PWA v4 удаляет старые `rp-*` caches и не кэширует
+  protected content/exams.
+- `scripts/migrate-academic-v1.mjs` сохраняет legacy scores/cases как unverified,
+  явно помечает неизвестного reviewer, не перезаписывает authoritative records,
+  создаёт backup до apply и отчёты imported/unverified/conflicting/skipped.
+
+**Текущее локальное состояние:** `public/` пересобран через `--dev-unmigrated` (224
+файла) и содержит только bounded preview. 128 защищённых документов ещё не
+перенесены в Firestore, поэтому production build без dev-флага намеренно
+остановился — это подтверждено отдельным запуском. Paid-content dry-run обработал
+128 документов без изменения Firestore и локальных файлов. Полный набор тестов:
+105/105; page smoke — 17 страниц и 20 модулей без ошибок; Telegram smoke — 0
+проваленных проверок. Новые credential issuance остаются выключены.
+Rules/Cloud Functions не задеплоены, production seed/migration, commit, push и
+калибровка не выполнялись.
+
+**Перед реальным запуском:** опубликовать rules и functions, выполнить paid-content
+seed `--apply`, проверить production build, выполнить academic migration dry-run и
+`--apply`, провести shadow validation и калибровку, затем отдельно включить
+`authorApproval.credentialIssuance`. Пошаговые команды — `integration/README.md`.
+
 История первоначальной реализации ниже сохранена как журнал решений. Упоминания
 «11 модулей», «черновики» и прежние количества книг относятся к состоянию на дату
 соответствующих записей и не описывают текущую программу.

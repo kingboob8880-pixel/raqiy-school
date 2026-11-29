@@ -29,7 +29,8 @@
 ## Структура репозитория
 
 ```
-content/        # текст модулей и справочника — по одному .md на урок, с front matter (title/source/status)
+content/        # бесплатные preview после миграции; полный текст — в Firestore content/
+academic-policy.json # пороги, рубрика, паспорт и master-track
 design/         # design/tokens.json → tokens.css, base.css — единый источник стилей
 pages/          # статические HTML-страницы + pages/js/ (данные модулей, рендер markdown, layout)
 integration/    # клиентская интеграция с Firebase (auth, firestore, правила безопасности) + README по настройке
@@ -38,10 +39,11 @@ integration/    # клиентская интеграция с Firebase (auth, f
 
 ## Технологии
 
-Статический сайт без сборщика — HTML/CSS/JS, готов к GitHub Pages как есть.
-Markdown-контент рендерится в браузере (`marked.js` из CDN). Бэкенд —
-**Firebase** (Authentication + Firestore), клиент подключается напрямую из
-браузера, без собственного сервера.
+Статический сайт без сборщика — HTML/CSS/JS. Markdown-preview рендерится в
+браузере (`marked.js` из CDN). Академические экзамены, задания, супервизия,
+капстоун и сертификаты validate **Cloud Functions** через Admin SDK. Клиент
+отправляет ответы и артефакты, но не считает баллы и не выдаёт себе статусы.
+Firebase Authentication/Firestore остаются базой данных.
 
 ## Запуск локально
 
@@ -88,7 +90,19 @@ OneDrive: `node scripts/backup-course.mjs --out D:\Raqiy-BACKUPS`.
 2. Проверить авторские уроки и границы источников перед сертификацией; служебные
    пометки `status` и `source` должны оставаться в данных.
 3. Оплата — без платёжного шлюза: кнопка «Купить курс» ведёт в Telegram
-   (`t.me/ruqoq`), доступ к продвинутому уровню открывается вручную
-   переключателем в кабинете администратора после получения оплаты.
+   (`t.me/ruqoq`), доступ открывается вручную после получения оплаты.
+4. Собрать серверный банк: `node scripts/build-course-data.mjs`.
+5. Перенести платные тексты: `node scripts/seed-paid-content.mjs` (сухой прогон),
+   затем `node scripts/seed-paid-content.mjs --apply`; проверить
+   `content-migration-manifest.json` и конфликты в `backups/`.
+6. Собрать сайт без dev-флага: `node scripts/build-site.mjs`. Production-сборка
+   остановится, если остались полные платные документы или ответы экзаменов.
+7. Выполнить `node scripts/migrate-academic-v1.mjs` (сухой прогон), проверить
+   `conflicting`/`skipped`/`unverified`, затем `--apply` с backup. Legacy-оценки и
+   случаи останутся `legacy_unverified`; новые authoritative passes не создаются.
+8. Задать `TG_ADMIN_UID` — Firebase Auth UID наставника для Telegram-вердиктов.
+   Дополнительные наставники получают `staff/{uid}` с `active: true`.
+9. В `academic-policy.json` включить `authorApproval.credentialIssuance` только
+   после калибровки и пилота. Новые сертификаты до этого не выдаются.
 
 Полный статус реализации и то, что ещё не сделано — `project.md` §22.

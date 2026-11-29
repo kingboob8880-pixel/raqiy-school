@@ -161,6 +161,28 @@ test("zaxab: итоговый тест каждого модуля предст�
   }
 });
 
+test("mentor UI exposes defense and observed-session protocols", async () => {
+  const { assessmentProtocolHtml } = await import(pathToFileURL(path.join(ROOT, "pages/js/case-form.js")).href);
+  const html = assessmentProtocolHtml("oral_defense", (key) => key);
+  for (const field of ["durationMinutes", "reasoning", "sources", "automaticFailureFindings", "codeAcknowledged", "sequence", "redFlags", "completions", "recommendations"]) {
+    assert.ok(html.includes(`data-protocol="${field}"`), `missing protocol field ${field}`);
+  }
+  assert.match(read("pages/dashboard/admin.html"), /assessmentProtocolPayload/);
+  assert.match(read("pages/supervision/index.html"), /assessmentProtocolPayload/);
+  assert.match(read("pages/dashboard/admin.html"), /listAcademicReviewQueue/);
+});
+
+test("legacy certificate flags cannot grant mastery or trigger old admin buttons", () => {
+  const admin = read("pages/dashboard/admin.html");
+  const index = read("functions/index.js");
+  const sweep = read("functions/feed-sweep.js");
+  assert.doesNotMatch(admin, /certificateGranted/, "admin dashboard still trusts the legacy certificate flag");
+  assert.doesNotMatch(index, /certificateGranted:\s*true/, "legacy Telegram callback can still grant a certificate");
+  assert.doesNotMatch(index, /🎓 Выдать сертификат/, "legacy certificate button is still offered");
+  assert.doesNotMatch(sweep, /certificateGranted/, "feed sweep still treats legacy flag as authority");
+  assert.match(index, /onCredentialChanged/);
+});
+
 test("zaxab: опубликованные Markdown-файлы не превышают 500 строк", () => {
   const oversized = contentMds().filter((f) => fs.readFileSync(f, "utf8").split(/\r?\n/).length > 500).map(toRel);
   assert.deepEqual(oversized, [], "файлы свыше 500 строк: " + oversized.join(" | "));

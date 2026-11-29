@@ -3,261 +3,142 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%2732%27 fill=%27%23b0842c%27/%3E%3Ctext x=%2732%27 y=%2745%27 font-size=%2734%27 text-anchor=%27middle%27 fill=%27white%27 font-family=%27serif%27%3E%D8%B4%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='32' fill='%23b0842c'/%3E%3Ctext x='32' y='45' font-size='34' text-anchor='middle' fill='white' font-family='serif'%3E%D8%B4%3C/text%3E%3C/svg%3E">
 <title>Сертификат — Онлайн-школа рукии</title>
 <link rel="stylesheet" href="../../design/tokens.css?v=24">
 <link rel="stylesheet" href="../../design/base.css?v=77">
 <style>
-  .cert-frame { max-width: 42rem; margin: var(--rp-space-6) auto; padding: var(--rp-space-3);
-    background: var(--rp-color-parchment-50); border-radius: var(--rp-radius-lg);
-    box-shadow: 0 24px 60px rgba(40, 30, 10, 0.16); border: 1px solid rgba(43, 36, 23, 0.1); }
-  .cert { position: relative; overflow: hidden; text-align: center; padding: var(--rp-space-7) var(--rp-space-6);
-    border: 2px solid var(--rp-color-gold-400); border-radius: var(--rp-radius-md);
-    background: radial-gradient(600px 300px at 50% 0%, #fff, #fbf3e3); }
+  .cert-frame { max-width: 42rem; margin: var(--rp-space-6) auto; padding: var(--rp-space-3); background: var(--rp-color-parchment-50); border-radius: var(--rp-radius-lg); box-shadow: 0 24px 60px rgba(40,30,10,.16); border: 1px solid rgba(43,36,23,.1); }
+  .cert { position: relative; overflow: hidden; text-align: center; padding: var(--rp-space-7) var(--rp-space-6); border: 2px solid var(--rp-color-gold-400); border-radius: var(--rp-radius-md); background: radial-gradient(600px 300px at 50% 0%,#fff,#fbf3e3); }
   .cert > * { position: relative; z-index: 1; }
-  .cert__inset { position: absolute; inset: 0.6rem; border: 1px solid rgba(192, 147, 48, 0.35);
-    border-radius: var(--rp-radius-sm); pointer-events: none; }
-  .cert__spark { position: absolute; width: 9rem; height: 9rem; opacity: 0.09; color: var(--rp-color-gold-500); pointer-events: none; }
-  .cert__spark--tl { left: -1.9rem; top: -2.2rem; }
-  .cert__spark--br { right: -1.9rem; bottom: -2.2rem; }
+  .cert__inset { position: absolute; inset: .6rem; border: 1px solid rgba(192,147,48,.35); border-radius: var(--rp-radius-sm); pointer-events: none; }
+  .cert__spark { position: absolute; width: 9rem; height: 9rem; opacity: .09; color: var(--rp-color-gold-500); pointer-events: none; }
+  .cert__spark--tl { left: -1.9rem; top: -2.2rem; } .cert__spark--br { right: -1.9rem; bottom: -2.2rem; }
   .cert__basmala { font-family: var(--rp-font-arabic); font-size: var(--rp-fs-arabic); color: var(--rp-color-gold-500); margin: 0 0 var(--rp-space-4); }
-  .cert__eyebrow { font-size: var(--rp-fs-sm); font-weight: 800; letter-spacing: 0.24em; text-transform: uppercase; color: var(--rp-color-gold-600); margin: 0; }
+  .cert__eyebrow { font-size: var(--rp-fs-sm); font-weight: 800; letter-spacing: .2em; text-transform: uppercase; color: var(--rp-color-gold-600); margin: 0; }
   .cert__name { font-family: var(--rp-font-heading); font-weight: 800; font-size: var(--rp-fs-2xl); color: #221c11; margin: var(--rp-space-3) 0 var(--rp-space-2); }
-  .cert__desc { font-size: var(--rp-fs-sm); color: #5c5138; max-width: 26rem; margin: 0 auto; line-height: 1.6; }
+  .cert__desc { font-size: var(--rp-fs-sm); color: #5c5138; max-width: 28rem; margin: 0 auto; line-height: 1.6; }
+  .cert__number { font-size: .75rem; color: #8a7c5a; margin-top: var(--rp-space-3); }
   .cert__divider { width: 4.4rem; height: 2px; background: var(--rp-color-gold-400); margin: var(--rp-space-5) auto; }
   .cert__footer { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--rp-space-3); margin-top: var(--rp-space-3); flex-wrap: wrap; }
-  .cert__sign, .cert__date { flex: 1 1 8rem; }
-  .cert__date { text-align: right; }
+  .cert__sign,.cert__date { flex: 1 1 8rem; } .cert__date { text-align: right; }
   .cert__sign-name { font-family: var(--rp-font-heading); font-style: italic; font-size: var(--rp-fs-lg); color: #221c11; }
-  .cert__sign-role, .cert__date-label { font-size: var(--rp-fs-sm); color: #8a7c5a; border-top: 1px solid rgba(43, 36, 23, 0.2); padding-top: 0.25rem; margin-top: 0.15rem; }
+  .cert__sign-role,.cert__date-label { font-size: var(--rp-fs-sm); color: #8a7c5a; border-top: 1px solid rgba(43,36,23,.2); padding-top: .25rem; margin-top: .15rem; }
   .cert__date-value { font-size: var(--rp-fs-sm); color: #5c5138; }
-  .cert__seal { flex: 0 0 auto; width: 4rem; height: 4rem; border-radius: var(--rp-radius-pill); border: 2px solid var(--rp-color-gold-400);
-    display: flex; align-items: center; justify-content: center; color: var(--rp-color-gold-500); font-size: 0.7rem; font-weight: 800; line-height: 1.15; text-align: center; }
-  .cert__watermark {
-    position: absolute; top: 0.9rem; right: 0.9rem;
-    font-family: var(--rp-font-body); font-size: var(--rp-fs-sm); font-weight: 800; letter-spacing: 0.08em;
-    text-transform: uppercase; color: #fff; background: var(--rp-color-gold-500);
-    border-radius: var(--rp-radius-pill); padding: 0.35rem 0.9rem;
-    pointer-events: none; user-select: none; z-index: 2; box-shadow: 0 2px 6px rgba(0,0,0,0.15);
-  }
+  .cert__seal { flex: 0 0 auto; width: 4rem; height: 4rem; border-radius: var(--rp-radius-pill); border: 2px solid var(--rp-color-gold-400); display: flex; align-items: center; justify-content: center; color: var(--rp-color-gold-500); font-size: .7rem; font-weight: 800; text-align: center; }
+  .cert__watermark { position: absolute; top: .9rem; right: .9rem; font-size: var(--rp-fs-sm); font-weight: 800; text-transform: uppercase; color: #fff; background: var(--rp-color-gold-500); border-radius: var(--rp-radius-pill); padding: .35rem .9rem; }
   @media print { .no-print { display: none; } }
 </style>
 </head>
 <body data-zone="learn">
-  <noscript><p style="text-align:center;padding:2rem;">Для работы сайта необходим JavaScript. Пожалуйста, включите его в настройках браузера.</p></noscript>
   <div id="site-header" class="no-print"></div>
   <main class="container">
-    <p class="form-note" id="cert-intro" style="text-align:center; max-width: 32rem; margin: var(--rp-space-5) auto;">Загрузка…</p>
+    <p class="form-note" id="cert-intro" style="text-align:center;max-width:34rem;margin:var(--rp-space-5) auto;">Загрузка…</p>
     <div id="cert-root"></div>
-    <div id="cert-status" class="no-print" style="text-align:center; margin-top: var(--rp-space-5);"></div>
+    <div id="cert-status" class="no-print" style="text-align:center;margin-top:var(--rp-space-5);"></div>
   </main>
   <div id="site-footer" class="no-print"></div>
 
   <script type="module">
-    import { renderHeader, renderFooter, showLoadError } from "../js/layout.js?v=42";
-    import { CASES_REQUIRED, supervisionPassed } from "../js/case-form.js?v=1";
-    import { MODULES } from "../js/modules-data.js?v=54";
-    import { watchAuth, getStudentProfile } from "../../integration/auth.js?v=15";
+    import { renderHeader, renderFooter, showLoadError } from "../js/layout.js?v=43";
+    import { watchAuth, getStudentProfile } from "../../integration/auth.js?v=16";
     import { withBase } from "../js/base-path.js?v=6";
-    import { t, getLang, applyTranslations } from "../js/i18n.js?v=42";
+    import { t, getLang, applyTranslations } from "../js/i18n.js?v=45";
+    import { getAcademicProfile, evaluateAcademicCapstone, submitAcademicCapstone, verifyAcademicCredential } from "../../integration/academic.js?v=3";
 
     renderHeader("learn");
     renderFooter();
     document.documentElement.lang = getLang();
     document.title = t("cert.pageTitle");
-
     const introEl = document.getElementById("cert-intro");
     const root = document.getElementById("cert-root");
     const statusRoot = document.getElementById("cert-status");
-
-    /** Имя ученика — единственное, что на сертификат приходит от человека. */
-    const escName = (v) => String(v ?? "").replace(/[&<>"']/g,
-      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-
     const SPARK_PATH = `<path fill="currentColor" d="M50 3l6 30 30 6-30 6-6 30-6-30-30-6 30-6z"/>`;
 
-    function certHtml({ name, sample, dateStr }) {
-      return `
-        <div class="cert-frame">
-          <div class="cert">
-            <div class="cert__inset" aria-hidden="true"></div>
-            <svg class="cert__spark cert__spark--tl" viewBox="0 0 100 100" aria-hidden="true">${SPARK_PATH}</svg>
-            <svg class="cert__spark cert__spark--br" viewBox="0 0 100 100" aria-hidden="true">${SPARK_PATH}</svg>
-            ${sample ? `<span class="cert__watermark" data-t="cert.sample" aria-hidden="true">Пример</span>` : ""}
-            <p class="cert__basmala" lang="ar" dir="rtl">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</p>
-            <p class="cert__eyebrow" data-t="cert.completion">Сертификат о завершении</p>
-            <!-- Имя набирал человек — экранируем. Это единственное место,
-                 где своё имя попадало в разметку сырым (аудит 2026-07-27). -->
-            <div class="cert__name">${escName(name)}</div>
-            <p class="cert__desc" data-t="cert.desc">прошёл(-ла) полный курс подготовки заклинателя (раки) — 12 модулей,
-               116 уроков, от основ убеждённости до итоговой практики под супервизией наставника.</p>
-            <div class="cert__divider" aria-hidden="true"></div>
-            <div class="cert__footer">
-              <div class="cert__sign">
-                <div class="cert__sign-name">Абу Мухаммад</div>
-                <div class="cert__sign-role" data-t="cert.founder">Основатель школы</div>
-              </div>
-              <div class="cert__seal">${t("cert.sealText")}<br>${new Date().getFullYear()}</div>
-              <div class="cert__date">
-                <div class="cert__date-value">${dateStr}</div>
-                <div class="cert__date-label" data-t="cert.dateLabel">Дата выдачи</div>
-              </div>
-            </div>
-          </div>
-        </div>`;
+    function esc(value) { return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char])); }
+    function dateValue(value) {
+      const date = value?.toDate ? value.toDate() : value?.seconds ? new Date(value.seconds * 1000) : new Date(value || "");
+      return Number.isFinite(date.getTime()) ? date : new Date();
+    }
+    function typeLabel(type) { return t(type === "school_master" ? "cert.master" : type === "legacy_exception" ? "cert.legacy" : "cert.independent"); }
+
+    function certHtml({ name, type = "independent_practitioner", number = "", dateStr, sample = false }) {
+      return `<div class="cert-frame"><div class="cert"><div class="cert__inset"></div><svg class="cert__spark cert__spark--tl" viewBox="0 0 100 100">${SPARK_PATH}</svg><svg class="cert__spark cert__spark--br" viewBox="0 0 100 100">${SPARK_PATH}</svg>${sample ? `<span class="cert__watermark">${t("cert.sample")}</span>` : ""}<p class="cert__basmala" lang="ar" dir="rtl">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</p><p class="cert__eyebrow">${esc(typeLabel(type))}</p><div class="cert__name">${esc(name)}</div><p class="cert__desc">${t("cert.desc")}</p>${number ? `<p class="cert__number">${esc(t("cert.number"))}: ${esc(number)}</p>` : ""}<div class="cert__divider"></div><div class="cert__footer"><div class="cert__sign"><div class="cert__sign-name">Абу Мухаммад</div><div class="cert__sign-role">${t("cert.founder")}</div></div><div class="cert__seal">${t("cert.sealText")}<br>${dateStr.slice(-4)}</div><div class="cert__date"><div class="cert__date-value">${esc(dateStr)}</div><div class="cert__date-label">${t("cert.dateLabel")}</div></div></div></div></div>`;
     }
 
-    // Показываем образец сразу всем, без входа — так лендинг может честно
-    // показать, что получит ученик в конце (project.md, решение 2026-07-17).
-    introEl.textContent = t("cert.sampleIntro");
-    root.innerHTML = certHtml({ name: "Абдуллах", sample: true, dateStr: new Date().toLocaleDateString("ru-RU") });
-    statusRoot.innerHTML = `<a class="btn btn-primary" data-t="cert.startFree" href="${withBase("/pages/auth/register.html")}">Начать бесплатно →</a>`;
-      applyTranslations(statusRoot);
-
-    watchAuth(async (user) => {
-      if (!user) return; // гость уже видит образец выше, дальше ничего не грузим
-      let profile;
-      try {
-        profile = await getStudentProfile(user.uid);
-      } catch (err) {
-        // Без этого выпускник при обрыве связи видел «Пример» и кнопку
-        // «Начать бесплатно» — то есть сайт как будто не знал, что он
-        // прошёл курс.
-        console.warn("certificate: профиль не загрузился", err);
-        showLoadError(statusRoot);
-        return;
-      }
-      const done = MODULES.filter((m) => profile?.progress?.[m.id]?.status === "done").length;
-      const modulesDone = done === MODULES.length;
-
-      // СЕРТИФИКАТ ТЕПЕРЬ И ЗА СУПЕРВИЗИЮ (решение автора 2026-07-27).
-      //
-      // Раньше он выдавался за сданные тесты — то есть за то, что человек
-      // прочитал и запомнил. Тест с вариантами не отличает того, кто читал,
-      // от того, кто практикует, а сертификат школы рукьи говорит другим
-      // людям, что этому человеку можно доверить своё здоровье. Поэтому
-      // теперь нужны ещё и разборы случаев, принятые наставником.
-      //
-      // Выданный вручную сертификат (кнопка автора) остаётся выше правил:
-      // у автора могут быть основания, которых система не знает.
-      const svPassed = supervisionPassed(profile);
-      const allDone = (modulesDone && svPassed) || !!profile?.certificateGranted;
-
-      if (!allDone) {
-        const cases = profile?.supervision?.accepted || 0;
-        statusRoot.innerHTML = `
-          <div class="card" style="max-width: 32rem; margin: 0 auto; text-align:center;">
-            <h3 data-t="cert.notReady" style="margin-bottom: var(--rp-space-2);">Ваш сертификат ещё не готов</h3>
-            <p class="form-note">
-              ${t("cert.modulesOf")} <b>${done}</b> ${t("cert.of")} ${MODULES.length}<br>
-              ${t("cert.casesOf")} <b>${cases}</b> ${t("cert.of")} ${CASES_REQUIRED}
-            </p>
-            <p class="form-note">${t("cert.notReadyNote")}</p>
-            <div class="book-exam-cta__actions">
-              ${modulesDone
-                ? `<a class="btn btn-primary" href="${withBase("/pages/supervision/index.html")}">${t("cert.toSupervision")}</a>`
-                : `<a class="btn btn-primary" href="${withBase("/pages/modules/index.html")}">${t("cert.continue")}</a>`}
-            </div>
-          </div>`;
-      applyTranslations(statusRoot);
-        return;
-      }
-
-      introEl.textContent = t("cert.congrats");
-      const completionDate = profile?.completedAt?.toDate?.() ?? new Date();
-      root.innerHTML = certHtml({ name: profile.name || "Ученик", sample: false, dateStr: completionDate.toLocaleDateString("ru-RU") });
-      applyTranslations(root);
-      // RUKYA PRO — программа для приёма пациентов, обещанная в Модуле 11.
-      // Блок открывается только тем, кто реально закончил курс (та же
-      // проверка allDone, что решает, показывать ли сам сертификат выше).
-      //
-      // Программу БОЛЬШЕ НЕ СКАЧИВАЮТ С САЙТА (решение автора, 2026-07-26):
-      // установщик весил 87 МБ при жёстком пределе GitHub в 100 МБ на файл,
-      // каждый клон репозитория тянул эти 87 МБ, а скачивания расходовали
-      // трафик GitHub Pages. Теперь ученик пишет лекарю в Telegram, и тот
-      // присылает файл лично.
-      //
-      // Это ещё и починило защиту, которая раньше была только на вид: файл
-      // лежал по прямому адресу /assets/downloads/…exe и доставался любому,
-      // кто этот адрес узнает, — вне зависимости от того, закончил он курс
-      // или нет. Кнопка была закрыта, а файл нет.
-      statusRoot.innerHTML = `
-        <div style="display:flex; gap:var(--rp-space-3); justify-content:center; flex-wrap:wrap;">
-          <button class="btn btn-primary" id="dl-pdf" data-t="cert.dlPdf">Скачать PDF</button>
-          <button class="btn btn-outline" id="dl-png" data-t="cert.dlPng">Скачать PNG</button>
-          <button class="btn btn-outline" data-t="cert.print" onclick="window.print()">Распечатать</button>
-        </div>
-        <div class="card" style="max-width: 32rem; margin: var(--rp-space-5) auto; text-align:center;">
-          <h3 data-t="cert.proTitle" style="margin-bottom: var(--rp-space-2);">RUKYA PRO — программа для приёма пациентов</h3>
-          <p class="form-note" data-t="cert.proDesc">Курс завершён — теперь можно получить RUKYA PRO, рабочую
-             программу для ведения пациентов (из Модуля 11). Работает офлайн, без браузера,
-             все данные хранятся только на вашем компьютере.</p>
-          <a class="btn btn-primary" style="margin-top: var(--rp-space-3);"
-             href="https://t.me/ruqoq" target="_blank" rel="noopener" data-t="cert.proRequest">Запросить программу в Telegram →</a>
-          <p class="form-note" data-t="cert.proSmartscreen" style="margin-top: var(--rp-space-2);">Лекарь пришлёт установщик лично.
-             При первом запуске Windows может показать предупреждение SmartScreen (программа новая,
-             без платной цифровой подписи) — это ожидаемо, нужно нажать «Подробнее» → «Выполнить в любом случае».</p>
-        </div>`;
-      applyTranslations(statusRoot);
-
-      // Скачивание PDF и PNG через html2canvas + jsPDF (CDN)
+    function wireDownloads() {
       const certEl = root.querySelector(".cert-frame");
-      async function loadHtml2Canvas() {
-        if (window.html2canvas) return;
-        await new Promise((resolve, reject) => {
-          const s = document.createElement("script");
-          s.src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
-          s.onload = resolve; s.onerror = reject;
-          document.head.appendChild(s);
-        });
+      async function loadScript(src, globalName) {
+        if (window[globalName]) return;
+        await new Promise((resolve, reject) => { const script = document.createElement("script"); script.src = src; script.onload = resolve; script.onerror = reject; document.head.appendChild(script); });
       }
-      async function loadJsPDF() {
-        if (window.jspdf) return;
-        await new Promise((resolve, reject) => {
-          const s = document.createElement("script");
-          s.src = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js";
-          s.onload = resolve; s.onerror = reject;
-          document.head.appendChild(s);
-        });
-      }
-
-      document.getElementById("dl-png").addEventListener("click", async () => {
-        const btn = document.getElementById("dl-png");
-        btn.disabled = true; btn.textContent = t("cert.preparing");
-        try {
-          await loadHtml2Canvas();
-          const canvas = await html2canvas(certEl, { scale: 2, useCORS: true, backgroundColor: "#fbf3e3" });
-          const a = document.createElement("a");
-          a.href = canvas.toDataURL("image/png");
-          a.download = "сертификат-рукия.png";
-          a.click();
-        } catch (e) { console.error(e); alert(t("cert.pngError")); }
-        btn.disabled = false; btn.textContent = t("cert.dlPng");
+      document.getElementById("dl-png")?.addEventListener("click", async (event) => {
+        const button = event.currentTarget; button.disabled = true; button.textContent = t("cert.preparing");
+        try { await loadScript("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js", "html2canvas"); const canvas = await html2canvas(certEl, { scale: 2, useCORS: true, backgroundColor: "#fbf3e3" }); const link = document.createElement("a"); link.href = canvas.toDataURL("image/png"); link.download = "сертификат-рукия.png"; link.click(); }
+        catch (error) { console.error(error); alert(t("cert.pngError")); }
+        button.disabled = false; button.textContent = t("cert.dlPng");
       });
-
-      document.getElementById("dl-pdf").addEventListener("click", async () => {
-        const btn = document.getElementById("dl-pdf");
-        btn.disabled = true; btn.textContent = t("cert.preparing");
-        try {
-          await loadHtml2Canvas();
-          await loadJsPDF();
-          const canvas = await html2canvas(certEl, { scale: 2, useCORS: true, backgroundColor: "#fbf3e3" });
-          const imgData = canvas.toDataURL("image/png");
-          const { jsPDF } = window.jspdf;
-          const pdf = new jsPDF({ orientation: "landscape", unit: "px", format: [canvas.width / 2, canvas.height / 2] });
-          pdf.addImage(imgData, "PNG", 0, 0, canvas.width / 2, canvas.height / 2);
-          pdf.save("сертификат-рукия.pdf");
-        } catch (e) { console.error(e); alert(t("cert.pdfError")); }
-        btn.disabled = false; btn.textContent = t("cert.dlPdf");
+      document.getElementById("dl-pdf")?.addEventListener("click", async (event) => {
+        const button = event.currentTarget; button.disabled = true; button.textContent = t("cert.preparing");
+        try { await loadScript("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js", "html2canvas"); await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js", "jspdf"); const canvas = await html2canvas(certEl, { scale: 2, useCORS: true, backgroundColor: "#fbf3e3" }); const pdf = new window.jspdf.jsPDF({ orientation: "landscape", unit: "px", format: [canvas.width / 2, canvas.height / 2] }); pdf.addImage(canvas.toDataURL("image/png"), "PNG", 0, 0, canvas.width / 2, canvas.height / 2); pdf.save("сертификат-рукия.pdf"); }
+        catch (error) { console.error(error); alert(t("cert.pdfError")); }
+        button.disabled = false; button.textContent = t("cert.dlPdf");
       });
-    });
+    }
 
-    // ⚠️ ПЕРЕВОД ВЫЗЫВАЕТСЯ И ПОСЛЕ ОТРИСОВКИ. Этот цикл выполнялся один
-    // раз, ДО watchAuth, — а сертификат, статус и кнопки рисуются позже, в
-    // колбэке. На английской и узбекской версии они так и оставались
-    // русскими (аудит 2026-07-27). Теперь перевод — общая функция
-    // (i18n.applyTranslations), и она же вызывается в конце отрисовки.
-    applyTranslations();
+    function showCredential(profile, credential) {
+      introEl.textContent = t("cert.congrats");
+      const date = dateValue(credential.issuedAt).toLocaleDateString("ru-RU");
+      root.innerHTML = certHtml({ name: profile.name || "Ученик", type: credential.type, number: credential.credentialNumber, dateStr: date });
+      const professional = ["independent_practitioner", "school_master"].includes(credential.type);
+      statusRoot.innerHTML = `<div style="display:flex;gap:var(--rp-space-3);justify-content:center;flex-wrap:wrap;"><button class="btn btn-primary" id="dl-pdf">${t("cert.dlPdf")}</button><button class="btn btn-outline" id="dl-png">${t("cert.dlPng")}</button><button class="btn btn-outline" onclick="window.print()">${t("cert.print")}</button></div>${professional ? `<div class="card" style="max-width:32rem;margin:var(--rp-space-5) auto;"><h3>${t("cert.proTitle")}</h3><p class="form-note">${t("cert.proDesc")}</p><a class="btn btn-primary" href="https://t.me/ruqoq" target="_blank" rel="noopener">${t("cert.proRequest")}</a></div>` : ""}`;
+      wireDownloads();
+    }
+
+    async function showReadiness(profile) {
+      const academic = await getAcademicProfile();
+      const readiness = await evaluateAcademicCapstone();
+      introEl.textContent = t("cert.notReady");
+      const doneModules = Object.values(academic.modules || {}).filter((module) => module.done).length;
+      root.innerHTML = `<div class="card" style="max-width:34rem;margin:var(--rp-space-5) auto;text-align:center;"><h2>${t("cert.stage")}: ${academic.stage || 0}</h2><p class="form-note">${t("cert.modulesOf")} ${doneModules} ${t("cert.of")} 12</p><p class="form-note">${t("cert.notReadyNote")}</p>${readiness.ready ? (academic.capstones?.length ? `<p class="form-note">${t("cert.awaiting")}</p>` : `<form id="capstone-form"><label class="check-line"><input type="checkbox" id="code-ack" required> ${t("cert.codeAck")}</label><button class="btn btn-primary" id="capstone-submit">${t("cert.capstone")}</button></form>`) : `<a class="btn btn-primary" href="${withBase("/pages/practice/index.html")}">${t("cert.continue")}</a>`}<p class="field-error" id="capstone-error" hidden></p></div>`;
+      root.querySelector("#capstone-form")?.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const button = document.getElementById("capstone-submit"); const error = document.getElementById("capstone-error");
+        button.disabled = true; button.textContent = t("cert.preparing"); error.hidden = true;
+        try { await submitAcademicCapstone(document.getElementById("code-ack").checked); await showReadiness(profile); }
+        catch (err) { error.textContent = err.message; error.hidden = false; button.disabled = false; button.textContent = t("cert.capstone"); }
+      });
+    }
+
+    async function verify(number) {
+      try {
+        const result = await verifyAcademicCredential(number);
+        introEl.textContent = t("cert.verify");
+        root.innerHTML = `<div class="card" style="max-width:32rem;margin:var(--rp-space-5) auto;text-align:center;"><h2>${result.valid ? t("cert.valid") : t("cert.invalid")}</h2>${result.valid ? `<p>${esc(typeLabel(result.type))}</p><p class="form-note">${esc(t("cert.number"))}: ${esc(result.credentialNumber)}</p>` : ""}</div>`;
+      } catch (error) { root.innerHTML = `<p class="field-error">${esc(error.message)}</p>`; }
+    }
+
+    const credentialParam = new URLSearchParams(location.search).get("credential");
+    if (credentialParam) { verify(credentialParam); applyTranslations(); }
+    else {
+      watchAuth(async (user) => {
+        if (!user) {
+          introEl.textContent = t("cert.sampleIntro");
+          root.innerHTML = certHtml({ name: "Абдуллах", sample: true, dateStr: new Date().toLocaleDateString("ru-RU") });
+          statusRoot.innerHTML = `<a class="btn btn-primary" href="${withBase("/pages/auth/register.html")}">${t("cert.startFree")}</a>`;
+          applyTranslations(statusRoot);
+          return;
+        }
+        try {
+          const profile = await getStudentProfile(user.uid);
+          const academic = await getAcademicProfile();
+          const credential = [...(academic.credentials || [])].sort((a, b) => ({ school_master: 3, independent_practitioner: 2, legacy_exception: 1 }[b.type] || 0) - ({ school_master: 3, independent_practitioner: 2, legacy_exception: 1 }[a.type] || 0))[0];
+          if (credential) showCredential(profile, credential);
+          else await showReadiness(profile);
+        } catch (error) { console.warn(error); showLoadError(statusRoot); }
+      });
+      applyTranslations();
+    }
   </script>
 </body>
 </html>

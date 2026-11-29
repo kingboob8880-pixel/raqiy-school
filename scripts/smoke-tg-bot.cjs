@@ -55,6 +55,8 @@ function applyOne(doc, key, value) {
   } else if (value instanceof DEL) {
     const parent = getIn(doc, parts.slice(0, -1));
     if (parent) delete parent[parts[parts.length - 1]];
+  } else if (value && value.__inc !== undefined) {
+    setIn(doc, parts, Number(cur || 0) + value.__inc);
   } else {
     setIn(doc, parts, value);
   }
@@ -82,6 +84,8 @@ function docRef(pathStr) {
       }
       store.set(pathStr, d);
     },
+    async delete() { store.delete(pathStr); },
+    collection(name) { return collRef(`${pathStr}/${name}`); },
   };
 }
 
@@ -97,16 +101,17 @@ function collRef(name) {
     doc(id) { return docRef(`${name}/${id || "auto" + (++autoId)}`); },
     async add(data) { store.set(`${name}/msg${store.size}`, clone(data)); },
     where(field, _op, val) {
-      return {
-        limit() { return this; },
+      const query = {
+        limit() { return query; },
+        orderBy() { return query; },
         async get() {
           const docs = docsOf().filter((d) => getIn(d.data(), field.split(".")) === val);
-          // size — настоящий QuerySnapshot его отдаёт, и код супервизии
-          // считает по нему число принятых разборов.
           return { empty: !docs.length, docs, size: docs.length };
         },
       };
+      return query;
     },
+    orderBy() { return { limit: () => collRef(name), get: async () => ({ empty: false, docs: docsOf(), size: docsOf().length }) }; },
   };
   return api;
 }
@@ -118,6 +123,15 @@ const db = {
   batch: () => {
     const ops = [];
     return { delete: (ref) => ops.push(ref), async commit() { for (const r of ops) store.delete(r.__path); } };
+  },
+  async runTransaction(callback) {
+    const transaction = {
+      get: (ref) => ref.get(),
+      set: (ref, data, options) => ref.set(data, options),
+      update: (ref, data) => ref.update(data),
+      delete: (ref) => ref.delete(),
+    };
+    return callback(transaction);
   },
 };
 
@@ -133,7 +147,7 @@ const origResolve = Module._resolveFilename;
 const FAKE = path.join(ROOT, "scripts", ".fake-firestore.cjs");
 require.cache[FAKE] = {
   id: FAKE, filename: FAKE, loaded: true, exports: {
-    FieldValue: { arrayUnion: (v) => new AU(v), arrayRemove: (v) => new AR(v), delete: () => new DEL() },
+    FieldValue: { arrayUnion: (v) => new AU(v), arrayRemove: (v) => new AR(v), delete: () => new DEL(), serverTimestamp: () => new Date(), increment: (v) => ({ __inc: v }) },
     FieldPath: FP,
   },
 };
@@ -176,11 +190,35 @@ global.fetch = async (url) => ({
   text: async () => (String(url).includes("/exams/") ? FAKE_EXAM : FAKE_BOOK),
 });
 
+const COURSE = require(path.join(ROOT, "functions", "course-data.json"));
+const { createAcademicService } = require(path.join(ROOT, "functions", "academic-service.js"));
+const academic = createAcademicService({ db, courseData: COURSE });
+const realGetProfile = academic.getProfile.bind(academic);
+const realSaveCase = academic.saveCase.bind(academic);
+// The bot smoke isolates the Telegram case conversation. Full Stage 3 evidence is
+// covered by academic-service tests; this fixture keeps the bot flow readable.
+academic.getProfile = async (uid) => {
+  if (uid !== "UIDSV") return realGetProfile(uid);
+  const cases = await db.collection("students/UIDSV/cases").get();
+  const acceptedCases = cases.docs.filter((doc) => doc.data().status === "accepted" && doc.data().legacyUnverified !== true).length;
+  return { uid, modules: {}, bookPasses: {}, moduleExamPasses: {}, assignmentPasses: {}, credentials: [], stage: 4, passport: { 3: { done: true }, 4: { done: false } }, passportCounters: { acceptedCases } };
+};
+academic.saveCase = async (uid, input) => {
+  if (uid !== "UIDSV") return realSaveCase(uid, input);
+  const cases = await db.collection("students/UIDSV/cases").get();
+  const id = input.caseId || `sv-case-${cases.size + 1}`;
+  const previous = (await db.doc(`students/UIDSV/cases/${id}`).get()).data() || {};
+  const n = previous.n || cases.size + 1;
+  await db.doc(`students/UIDSV/cases/${id}`).set({ uid, n, fields: input.fields || {}, rootGroup: input.rootGroup || "unclear", status: input.submit ? "submitted" : "draft", revision: 1, legacyUnverified: false }, { merge: true });
+  return { caseId: id, n, status: input.submit ? "submitted" : "draft" };
+};
+store.set("admins/UIDADMIN", { name: "Author" });
+
 const bot = require(path.join(ROOT, "functions", "tg-student.js"));
-bot.init({ tg, db, CHAT: "999", logger: { warn() {}, error() {}, info() {} } });
+bot.init({ tg, db, CHAT: "999", logger: { warn() {}, error() {}, info() {} }, academic });
 
 const admin = require(path.join(ROOT, "functions", "tg-admin.js"));
-admin.init({ tg, db, CHAT: "999", logger: { warn() {}, error() {}, info() {} } });
+admin.init({ tg, db, CHAT: "999", logger: { warn() {}, error() {}, info() {} }, academic, adminUid: "UIDADMIN" });
 
 // ── сценарии ────────────────────────────────────────────────────────────
 let failed = 0;
@@ -230,6 +268,8 @@ const cbq = (data) => ({ id: "cb", data, message: { chat: { id: CHAT_ID } } });
   check("закрытый модуль не пускает", /🔒/.test(lastText()) && /откроется/i.test(lastText()));
 
   // 5. ПЕЙВОЛ. Неоплативший получает отрывок и не получает экзамен.
+  const firstLesson = COURSE.modules[0].lessons[0];
+  store.set(`content/${firstLesson.key}`, { body: FAKE_BOOK });
   reset();
   await bot.onCallback(cbq("les:0:0"));
   const freeText = lastText();
@@ -253,10 +293,13 @@ const cbq = (data) => ({ id: "cb", data, message: { chat: { id: CHAT_ID } } });
   // 7. Экзамен целиком: отвечаем верно на все вопросы.
   reset();
   await bot.onCallback(cbq("ex:0:0"));
-  check("экзамен начался", /Вопрос 1 из 4/.test(lastText()));
-  for (let i = 0; i < 4; i++) {
+  check("экзамен начался", /Вопрос 1 из/.test(lastText()));
+  for (let i = 0; i < COURSE.examBank[firstLesson.exam].questions.length; i++) {
     const st = (await db.doc(`tgUsers/${CHAT_ID}`).get()).data().state;
-    const correct = st.exam.qs[st.exam.i].correct;
+    const question = st.exam.qs[st.exam.i];
+    const key = store.get(`examKeys/${st.exam.attemptId}`);
+    const serverQuestion = key.questions.find((item) => item.id === question.id);
+    const correct = question.options.findIndex((option) => option.id === serverQuestion.correctOptionId);
     reset();
     await bot.onCallback(cbq(`ea:${correct}`));
   }
@@ -291,37 +334,39 @@ const cbq = (data) => ({ id: "cb", data, message: { chat: { id: CHAT_ID } } });
   // 9. Действие по ЗАКРЫТОМУ упражнению ничего не пишет — идентификатор виден
   //    в кнопке, и нажать по нему можно из старого сообщения.
   reset();
-  await bot.onCallback(cbq("tc:m1-8"));   // экзамен этой книги не сдан
+  await bot.onCallback(cbq("tc:m1-8"));
   check("закрытое упражнение не принимает нажатий",
-    store.get("students/UID1").progress?.[counterModule]?.log === undefined);
+    ![...store.keys()].some((key) => key.startsWith("students/UID1/submissions/")));
 
-  // 10. Выданный автором полный доступ снимает замки — и счётчик работает.
+  // 10. fullAccess открывает текст, но не обходит академический gate.
   store.get("students/UID1").fullAccess = true;
   reset();
-  await bot.onCallback(cbq("t:m1-8"));   // у него есть счётчик и дни
-  check("fullAccess открыл упражнение", !/🔒/.test(lastText()))
-  check("намерение m1-8 показано", /Ради Аллаха/.test(lastText()));
-  reset();
-  await bot.onCallback(cbq("tc:m1-8"));
-  await bot.onCallback(cbq("tc:m1-8"));
-  const log = store.get("students/UID1").progress?.[counterModule]?.log?.["m1-8"] || {};
-  check("счётчик вырос до 2", log.count === 2, JSON.stringify(log));
-  reset();
-  await bot.onCallback(cbq("td:m1-8"));
-  const log2 = store.get("students/UID1").progress[counterModule].log["m1-8"];
-  check("день отмечен", (log2.days || []).length === 1, JSON.stringify(log2.days));
-  reset();
-  await bot.onCallback(cbq("td:m1-8"));
-  check("повторное нажатие снимает день", (store.get("students/UID1").progress[counterModule].log["m1-8"].days || []).length === 0);
+  await bot.onCallback(cbq("t:m1-8"));
+  check("fullAccess не открыл упражнение без экзамена книги", /🔒/.test(lastText()));
 
-  // 10. Наблюдение — ждём текст и записываем.
+  // Черновик задания живёт только в Telegram state до server submission.
   reset();
-  await bot.onCallback(cbq("tn:m1-8"));
+  await bot.onCallback(cbq(`tc:${firstTask.id}`));
+  await bot.onCallback(cbq(`tc:${firstTask.id}`));
+  const draft = (await db.doc(`tgUsers/${CHAT_ID}`).get()).data().state.taskLogs[firstTask.id];
+  check("счётчик черновика вырос до 2", draft.count === 2, JSON.stringify(draft));
+  reset();
+  await bot.onCallback(cbq(`td:${firstTask.id}`));
+  const marked = (await db.doc(`tgUsers/${CHAT_ID}`).get()).data().state.taskLogs[firstTask.id];
+  check("день отмечен в черновике", (marked.days || []).length === 1, JSON.stringify(marked.days));
+  reset();
+  await bot.onCallback(cbq(`td:${firstTask.id}`));
+  const unmarked = (await db.doc(`tgUsers/${CHAT_ID}`).get()).data().state.taskLogs[firstTask.id];
+  check("повторное нажатие снимает день", (unmarked.days || []).length === 0);
+
+  // Наблюдение тоже остаётся локальным черновиком до отправки.
+  reset();
+  await bot.onCallback(cbq(`tn:${firstTask.id}`));
   check("бот ждёт наблюдение", /Напишите наблюдение/.test(lastText()));
   reset();
   await bot.onMessage(msg("Внимание держалось всё чтение."));
-  const notes = store.get("students/UID1").progress[counterModule].log["m1-8"].notes || [];
-  check("наблюдение записано", notes.length === 1 && /Внимание держалось/.test(notes[0].text));
+  const notes = (await db.doc(`tgUsers/${CHAT_ID}`).get()).data().state.taskLogs[firstTask.id].notes || [];
+  check("наблюдение записано в черновик", notes.length === 1 && /Внимание держалось/.test(notes[0].text));
 
   // 11. Вопрос наставнику уходит и автору, и в переписку.
   reset();
@@ -427,26 +472,38 @@ const cbq = (data) => ({ id: "cb", data, message: { chat: { id: CHAT_ID } } });
   check("Модуль 2 закрыт до сдачи первого", /🔒/.test(lastText()));
 
   // Сдаём экзамены всех книг Модуля 1.
-  const { modules } = require(path.join(ROOT, "functions", "course-data.json"));
-  const m1 = modules[0];
+  const m1 = COURSE.modules[0];
   for (let li = 0; li < m1.lessons.length; li++) {
     if (!m1.lessons[li].exam) continue;
     reset();
     await bot.onCallback(mcb(`ex:0:${li}`));
-    for (let q = 0; q < 4; q++) {
+    for (let q = 0; q < COURSE.examBank[m1.lessons[li].exam].questions.length; q++) {
       const st = (await db.doc(`tgUsers/${M}`).get()).data().state;
       if (!st?.exam) break;
+      const question = st.exam.qs[st.exam.i];
+      const key = store.get(`examKeys/${st.exam.attemptId}`);
+      const serverQuestion = key.questions.find((item) => item.id === question.id);
+      const correct = question.options.findIndex((option) => option.id === serverQuestion.correctOptionId);
       reset();
-      await bot.onCallback(mcb(`ea:${st.exam.qs[st.exam.i].correct}`));
+      await bot.onCallback(mcb(`ea:${correct}`));
     }
   }
   const afterBooks = store.get("students/UIDM").progress.books || {};
   const booksDone = m1.lessons.filter((l) => afterBooks[l.key]?.status === "done").length;
   check("все книги Модуля 1 сданы", booksDone === m1.lessons.length, `сдано ${booksDone} из ${m1.lessons.length}`);
-  check("после последней книги предложен тест модуля",
-    buttons().some((b) => b === "mex:1"), "кнопки: " + buttons().join(", "));
+  check("после книг без заданий тест модуля не предложен",
+    !buttons().some((b) => b === "mex:1"), "кнопки: " + buttons().join(", "));
 
-  // Модуль всё ещё НЕ закрыт — книги пройдены, но тест модуля не сдан.
+  // Закрываем обязательные задания через тот же academic service.
+  for (const assignmentId of m1.requiredAssignmentIds) {
+    const assignment = COURSE.assignments["1"].find((item) => item.id === assignmentId);
+    const days = assignment.days ? Array.from({ length: assignment.days }, (_, index) => `2026-01-${String(index + 1).padStart(2, "0")}`) : [];
+    await academic.submitAssignment("UIDM", { assignmentId, response: "Задание выполнено для smoke-проверки.", payload: { step: 1, count: 1, target: 1, days }, requestId: `smoke:${assignmentId}` });
+  }
+  const afterAssignments = await academic.getProfile("UIDM");
+  check("все обязательные задания Модуля 1 приняты", afterAssignments.modules["1"].assignmentsDone === true);
+
+  // Модуль всё ещё НЕ закрыт — книги и задания пройдены, но тест не сдан.
   check("модуль не закрывается сам по себе", store.get("students/UIDM").progress["1"]?.status !== "done");
   reset();
   await bot.onCallback(mcb("mod:2"));
@@ -459,12 +516,16 @@ const cbq = (data) => ({ id: "cb", data, message: { chat: { id: CHAT_ID } } });
   for (let i = 0; i < 20; i++) {
     const st = (await db.doc(`tgUsers/${M}`).get()).data().state;
     if (!st?.mexam) break;
+    const question = st.mexam.qs[st.mexam.i];
+    const key = store.get(`examKeys/${st.mexam.attemptId}`);
+    const serverQuestion = key.questions.find((item) => item.id === question.id);
+    const correct = question.options.findIndex((option) => option.id === serverQuestion.correctOptionId);
     reset();
-    await bot.onCallback(mcb(`ea:${st.mexam.qs[st.mexam.i].correct}`));
+    await bot.onCallback(mcb(`ea:${correct}`));
   }
   check("Модуль 1 закрыт", store.get("students/UIDM").progress["1"]?.status === "done",
     JSON.stringify(store.get("students/UIDM").progress["1"] || {}));
-  check("сказано, что открылся Модуль 2", /Модуль 1 сдан/.test(lastText()) && /Открыт/.test(lastText()));
+  check("сказано, что открылся Модуль 2", /Модуль 1 сдан/.test(lastText()) && buttons().some((b) => b === "mod:2"));
   check("дана кнопка на Модуль 2", buttons().some((b) => b === "mod:2"));
 
   // Теперь второй модуль действительно открыт — и его упражнения тоже.
@@ -478,6 +539,7 @@ const cbq = (data) => ({ id: "cb", data, message: { chat: { id: CHAT_ID } } });
 
   // Провал теста модуля не закрывает модуль.
   store.set("students/UIDF", { name: "Провальный", email: "f@f.f", paid: true, progress: {} });
+  store.set("academicProfiles/UIDF", { modules: { 1: { booksDone: true, assignmentsDone: true, moduleExamPass: false, done: false } }, bookPasses: {}, moduleExamPasses: {}, assignmentPasses: {}, credentials: [] });
   await db.doc("tgUsers/62000").set({ uid: "UIDF", state: {} });
   const fcb = (d) => ({ id: "cb", data: d, message: { chat: { id: 62000 } } });
   reset();
@@ -485,7 +547,10 @@ const cbq = (data) => ({ id: "cb", data, message: { chat: { id: CHAT_ID } } });
   for (let i = 0; i < 20; i++) {
     const st = (await db.doc("tgUsers/62000").get()).data().state;
     if (!st?.mexam) break;
-    const wrong = (st.mexam.qs[st.mexam.i].correct + 1) % st.mexam.qs[st.mexam.i].options.length;
+    const question = st.mexam.qs[st.mexam.i];
+    const key = store.get(`examKeys/${st.mexam.attemptId}`);
+    const serverQuestion = key.questions.find((item) => item.id === question.id);
+    const wrong = question.options.findIndex((option) => option.id !== serverQuestion.correctOptionId);
     reset();
     await bot.onCallback(fcb(`ea:${wrong}`));
   }
@@ -526,8 +591,13 @@ const cbq = (data) => ({ id: "cb", data, message: { chat: { id: CHAT_ID } } });
   await admin.onCallback(acb(`ax:${regUid}`));
   check("полный доступ снимается тем же нажатием", !store.get(`students/${regUid}`).fullAccess);
   reset();
-  await admin.onCallback(acb(`ag:${regUid}`));
-  check("сертификат выдан из бота", store.get(`students/${regUid}`).certificateGranted === true);
+  await admin.onCallback(acb(`cert:${regUid}`));
+  check("legacy-исключение требует причину и срок", /причину \| дату окончания/.test(lastText()));
+  reset();
+  await admin.onMessage(amsg("Исторический сертификат до миграции|2027-12-31"));
+  const legacy = [...store.entries()].find(([key, data]) => key.startsWith("credentials/") && data.uid === regUid && data.type === "legacy_exception");
+  check("legacy-исключение записано серверным сервисом", !!legacy);
+  check("legacy-исключение не выдаёт mastery-флаг", store.get(`students/${regUid}`).certificateGranted === undefined);
 
   // Письмо ученику.
   reset();
@@ -571,9 +641,7 @@ const cbq = (data) => ({ id: "cb", data, message: { chat: { id: CHAT_ID } } });
   const SV = 71000;
   const svmsg = (t) => ({ chat: { id: SV }, from: { username: "sv" }, text: t });
   const svcb = (d) => ({ id: "cb", data: d, message: { chat: { id: SV } } });
-  const COURSE = require(path.join(ROOT, "functions", "course-data.json"));
-
-  // Ученик с полным доступом — супервизия открыта.
+  // Ученик с закрытым Stage 3 — супервизия открыта.
   store.set("students/UIDSV", { name: "Выпускник", email: "v@v.v", paid: true, fullAccess: true, progress: {} });
   await db.doc(`tgUsers/${SV}`).set({ uid: "UIDSV", state: {} });
 
@@ -626,7 +694,18 @@ const cbq = (data) => ({ id: "cb", data, message: { chat: { id: CHAT_ID } } });
   check("ученику ушло заключение",
     sent.some((m) => String(m.chat_id) === String(SV) && /возвращён на доработку/i.test(m.text || "")));
 
-  // Теперь принимаем — трижды, по одному случаю за раз.
+  // Возвращённый случай исправляется и отправляется повторно.
+  reset();
+  await bot.onCallback(svcb(`svc:${caseId}`));
+  await bot.onCallback(svcb(`svf:${caseId}:0`));
+  for (let i = 0; i < COURSE.caseFields.length; i++) {
+    await bot.onMessage(svmsg("Исправленный подробный ответ на этот шаг разбора случая, достаточно длинный чтобы наставник понял без переспрашивания."));
+  }
+  const resubmitId = buttons().find((b) => String(b).startsWith("svs:"))?.split(":")[1];
+  if (resubmitId) await bot.onCallback(svcb(`svs:${resubmitId}`));
+  check("возвращённый случай отправлен повторно", store.get(`students/UIDSV/cases/${caseId}`).status === "submitted");
+
+  // Затем создаём ещё два случая.
   const ids = [caseId];
   for (let n = 2; n <= 3; n++) {
     reset();
@@ -642,18 +721,18 @@ const cbq = (data) => ({ id: "cb", data, message: { chat: { id: CHAT_ID } } });
   for (const id of ids) {
     reset();
     await admin.onCallback(acb2(`sa:UIDSV:${id}`));
-    await admin.onMessage(amsg2("Разбор принят. Опрос полный, красные флаги проверены, вывод следует из ответов."));
+    await admin.onMessage(amsg2("3 3 3 3 2 2 2 2 | 1 1 1 1 — Разбор принят. Опрос полный, красные флаги проверены, вывод следует из ответов."));
   }
   const sv = store.get("students/UIDSV").supervision || {};
   check("принято три разбора", sv.accepted === 3, JSON.stringify(sv));
-  check("ученик допущен к практике", sv.status === "passed");
+  check("три случая не выдают сертификат автоматически", ![...store.keys()].some((key) => key.startsWith("credentials/") && store.get(key).uid === "UIDSV"));
   check("ученику сообщено о принятии",
     sent.some((m) => String(m.chat_id) === String(SV) && /принят/i.test(m.text || "")));
 
   // Повторный вердикт по уже принятому не даёт четвёртого зачёта.
   reset();
   await admin.onCallback(acb2(`sa:UIDSV:${ids[0]}`));
-  await admin.onMessage(amsg2("Ещё раз принято."));
+  await admin.onMessage(amsg2("3 3 3 3 2 2 2 2 | 1 1 1 1 — Повторная проверка уже принятого случая не разрешена."));
   check("повторное принятие не удваивает зачёт",
     (store.get("students/UIDSV").supervision?.accepted || 0) === 3,
     JSON.stringify(store.get("students/UIDSV").supervision));

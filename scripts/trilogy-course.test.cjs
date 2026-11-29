@@ -48,7 +48,7 @@ test("лендинг и сертификат используют актуаль
   const i18n = read("pages/js/i18n.js");
   assert.ok(landing.includes(`>${MODULES.length}</div>`), "лендинг: неверное число модулей");
   assert.ok(landing.includes(`>${lessonCount}</div>`), "лендинг: неверное число уроков");
-  assert.ok(certificate.includes(`${lessonCount} уроков`), "сертификат: неверное число уроков");
+  assert.ok(certificate.includes("getAcademicProfile"), "сертификат: не использует authoritative профиль");
   assert.ok(about.includes(`${lessonCount} уроков`), "страница автора: неверное число уроков");
   assert.ok(i18n.includes(`${lessonCount} отдельных экзаменов`), "i18n: неверное число экзаменов");
   assert.ok(!i18n.includes('"16 отдельных экзаменов'), "i18n: остались старые счётчики");
@@ -138,7 +138,7 @@ test("сгенерированные данные и public содержат н�
     assert.ok(search.includes(n.doc), `search-index без ${n.doc}`);
     assert.ok(course.includes(n.doc), `course-data без ${n.doc}`);
     assert.ok(fs.existsSync(path.join(ROOT, "public", n.doc.slice(1))), `public без ${n.doc}`);
-    assert.ok(fs.existsSync(path.join(ROOT, "public", n.exam.slice(1))), `public без ${n.exam}`);
+    assert.equal(fs.existsSync(path.join(ROOT, "public", n.exam.slice(1))), false, `public не должен содержать ${n.exam}`);
   }
   assert.ok(course.includes("Программа по 10 критериям"));
   assert.ok(course.includes("Супружеские и особые состояния"));

@@ -22,7 +22,7 @@
  *     прибиты к точной версии в адресе.
  */
 
-const VERSION = "v3";   // бампится при правке sw.js — старые кеши чистятся в activate
+const VERSION = "v4";   // бампится при правке sw.js — старые кеши чистятся в activate
 const SHELL_CACHE = `rp-shell-${VERSION}`;
 const RUNTIME_CACHE = `rp-runtime-${VERSION}`;
 
@@ -94,6 +94,7 @@ function isVendorLib(url) {
  *  Это ДАННЫЕ: профили учеников, переписка, файлы. В кеше им не место. */
 function isBypassed(url) {
   if (isVendorLib(url)) return false;
+  if (url.pathname.includes("/content/exams/") || url.pathname.startsWith(BASE + "content/")) return true;
   const h = url.hostname;
   return (
     h.includes("firebase") ||

@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "courseRevision": "zaxab-2026",
+  "policyVersion": "academic-v1",
+  "authorApproval": {
+    "criticalQuestions": false,
+    "practiceTasksModules8And9": false,
+    "credentialIssuance": false
+  },
+  "exam": {
+    "passThreshold": 0.7,
+    "attemptTtlMinutes": 90,
+    "maxOpenAttemptsPerTarget": 1,
+    "requireAllCriticalCorrect": true
+  },
+  "module": {
+    "requireAllBookExams": true,
+    "requireAllAssignments": true,
+    "requireModuleExam": true
+  },
+  "assignment": {
+    "defaultRequired": true,
+    "defaultEvidenceType": "text",
+    "defaultMentorReview": false,
+    "requireRevisionAfterReturn": true
+  },
+  "passport": {
+    "stage0": {
+      "requiresMentorReadingCheck": true,
+      "requiresSafetyCheck": true,
+      "requiresConsentCheck": true
+    },
+    "stage1": {
+      "modules": [1, 2, 3],
+      "selfPracticeRecords": 10
+    },
+    "stage2": {
+      "modules": [1, 2, 3, 4, 5, 6, 7],
+      "closePersonRecords": 5,
+      "rootGroups": 3,
+      "mentorReviewedRecords": 2
+    },
+    "stage3": {
+      "modules": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+      "volunteerCycles": 5,
+      "writtenRevisions": 2,
+      "observedSessions": 1,
+      "ignoredRedFlags": 0
+    },
+    "stage4": {
+      "modules": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+      "acceptedCases": 3,
+      "oralDefenses": 2,
+      "defenseRootGroups": 2,
+      "finalObservedSessions": 1,
+      "readingRecheck": true,
+      "graduateCodeAcknowledged": true
+    }
+  },
+  "rubric": {
+    "version": "eight-components-v1",
+    "components": [
+      "intention",
+      "visualization",
+      "concentration",
+      "voice",
+      "energy",
+      "will",
+      "connectionWithAllah",
+      "specification"
+    ],
+    "scale": [0, 1, 2, 3],
+    "criticalGates": [
+      "safety",
+      "readingAccuracy",
+      "ethics",
+      "truthfulness"
+    ],
+    "stage3AndFinal": {
+      "minEveryComponent": 2,
+      "minComponentsAtMastery": 4,
+      "masteryScore": 3
+    },
+    "calibration": {
+      "maxComponentDifference": 1,
+      "criticalGatesMustMatch": true
+    }
+  },
+  "criticalExamTargets": [
+    "/content/exams/module-1-vhodnyy-cenz-chteniya.md",
+    "/content/exams/module-4-aktivizatsiya-vs-ugroza.md",
+    "/content/exams/module-11-profili-sluchaev.md"
+  ],
+  "masterTrack": {
+    "durationDays": 90,
+    "anonymizedCases": 10,
+    "plannedMentorReviews": 3,
+    "requireIncidentReview": true,
+    "blockUnresolvedIncidents": true,
+    "requireFinalRecommendation": true
+  },
+  "repetition": {
+    "intervalsDays": [1, 7, 30, 90],
+    "failureResetDays": 1,
+    "maintenanceDays": 90
+  }
+}

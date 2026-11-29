@@ -20,7 +20,7 @@
 //   3. у книги нет экзамена. Сейчас таких нет ни одной, но появится
 //      новый урок без теста — упражнение к нему должно открыться, а не
 //      остаться запертым навсегда с невыполнимым условием.
-import { MODULES, bookKey, isModuleUnlocked } from "./modules-data.js?v=54";
+import { MODULES, bookKey, isModuleUnlocked } from "./modules-data.js?v=57";
 
 /** Урок по пути к книге — вместе с модулем, которому принадлежит. */
 function lessonByDoc(docPath) {
@@ -41,12 +41,11 @@ function lessonByDoc(docPath) {
  * progress — объект прогресса ученика. Для админа и в режиме просмотра
  * замок не считаем вовсе: он смотрит курс, а не проходит его.
  *
- * opts.full — доступ, выданный автором вручную (поле fullAccess, кнопка
- * «Всё открыто» в кабинете админа, 2026-07-27). Снимает замки целиком:
- * и порядок модулей, и требование сданного экзамена.
+ * opts.preview — режим просмотра админа. fullAccess открывает контент,
+ * но не выдаёт академические статусы и не снимает экзаменационный gate.
  */
 export function assignmentGate(a, progress, opts = {}) {
-  if (opts.preview || opts.full) return { open: true };
+  if (opts.preview) return { open: true };
 
   const moduleId = a.moduleId ?? opts.moduleId ?? null;
   if (moduleId && !isModuleUnlocked(moduleId, progress)) {
@@ -57,7 +56,7 @@ export function assignmentGate(a, progress, opts = {}) {
   const found = lessonByDoc(a.book);
   if (!found?.lesson?.exam) return { open: true };
 
-  const done = progress?.books?.[bookKey(a.book)]?.status === "done";
+  const done = progress?.bookPasses?.[bookKey(a.book)]?.passedAt != null;
   return done ? { open: true } : { open: false, why: "exam", exam: found.lesson.exam, book: a.book };
 }
 

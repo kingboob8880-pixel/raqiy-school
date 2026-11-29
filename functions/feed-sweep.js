@@ -11,13 +11,17 @@
 // инициализацию firebase-admin: скрипт запускается с ключом сервисного
 // аккаунта и настраивает её по-своему.
 
-/** Записи в ленте, которые обязаны совпадать с текущим положением дел, и
+/** Revocable entries are checked against authoritative academic profiles.
  *  поле профиля, которое за них отвечает. Виды, которых здесь нет
  *  (экзамен, практика, «Аллах ответил», выпуск), проверке не подлежат:
  *  это события, они произошли. */
+const activeCredentials = (profile) => (profile?.credentials || []).filter(
+  (item) => !item.expiresAt || Date.parse(item.expiresAt) > Date.now(),
+);
 const REVOCABLE_FEED = {
-  certificate: (s) => !!s.certificateGranted,
-  rukyaPro: (s) => !!s.rukyaProAccess,
+  certificate: (profile) => activeCredentials(profile).length > 0,
+  rukyaPro: (profile, student) => !!student?.rukyaProAccess
+    || activeCredentials(profile).some((item) => item.type === "independent_practitioner"),
 };
 
 /** Сверка ленты с действительностью — раз в сутки, из dailyReminders.
@@ -47,9 +51,14 @@ async function sweepFeed(db, logger) {
   // ученика записей в ленте с десяток.
   const uids = [...new Set(feed.docs.map((d) => d.data()?.uid).filter(Boolean))];
   const students = new Map();
+  const profiles = new Map();
   await Promise.all(uids.map(async (uid) => {
-    const s = await db.doc(`students/${uid}`).get();
-    students.set(uid, s.exists ? s.data() : null);
+    const [studentSnap, profileSnap] = await Promise.all([
+      db.doc(`students/${uid}`).get(),
+      db.doc(`academicProfiles/${uid}`).get(),
+    ]);
+    students.set(uid, studentSnap.exists ? studentSnap.data() : null);
+    profiles.set(uid, profileSnap.exists ? profileSnap.data() : null);
   }));
 
   const stale = [];
@@ -58,7 +67,7 @@ async function sweepFeed(db, logger) {
     const s = e.uid ? students.get(e.uid) : null;
     if (!s) { stale.push({ ref: d.ref, why: "ученика нет" }); continue; }
     const stillTrue = REVOCABLE_FEED[e.kind];
-    if (stillTrue && !stillTrue(s)) stale.push({ ref: d.ref, why: `${e.kind} отозван` });
+    if (stillTrue && !stillTrue(profiles.get(e.uid), s)) stale.push({ ref: d.ref, why: `${e.kind} отозван` });
   }
 
   if (!stale.length) return 0;

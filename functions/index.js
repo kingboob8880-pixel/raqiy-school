@@ -114,16 +114,28 @@ async function tg(method, body) {
 // файл: здесь остаётся администраторская часть, там — учебная. В одном
 // файле они перепутались бы, а цена ошибки разная: перепутать чат админа с
 // чатом ученика значит показать чужие данные.
-const COURSE_CASES_REQUIRED = require("./course-data.json").casesRequired || 3;
+const { createAcademicService } = require("./academic-service");
+const academicService = createAcademicService({ db, courseData: require("./course-data.json") });
 const student = require("./tg-student");
-student.init({ tg, db, CHAT, logger });
+student.init({ tg, db, CHAT, logger, academic: academicService });
 
 // Панель управления школой в чате автора (запрос автора 2026-07-27).
 // Раньше выдача полного доступа, доступ к RUKYA Pro, поиск ученика и
 // «кто застрял» жили только в кабинете на сайте — то есть требовали
 // компьютера ровно тогда, когда автор открывал бота с телефона.
 const admin = require("./tg-admin");
-admin.init({ tg, db, CHAT, logger });
+admin.init({ tg, db, CHAT, logger, academic: academicService, adminUid: process.env.TG_ADMIN_UID || null });
+
+// Авторитетная академическая система: экзамены, задания, паспорт, оценки и
+// сертификаты. Клиент отправляет ответы, но не считает результат и не выдаёт
+// себе статусы. Callables живут в том же регионе, что и Firestore.
+const { createAcademicFunctions } = require("./academic");
+Object.assign(exports, createAcademicFunctions({
+  functions,
+  db,
+  courseData: require("./course-data.json"),
+  region: REGION,
+}));
 
 // ─────────────────────────────────────────────────
 // ЛОКАЛЬНЫЙ РАННЕР (functions/local-server.js)
@@ -142,7 +154,7 @@ admin.init({ tg, db, CHAT, logger });
 // на них отсюда работают, хотя объявлены они ниже.
 module.exports.__local = {
   db, tg, CHAT, logger,
-  onStudentCreated, onMessageAdded, onStudentChanged, onCaseChanged,
+  onStudentCreated, onMessageAdded, onStudentChanged, onCredentialChanged,
   routeTelegramUpdate, handlePayUpdate,
   runDailyReminders, runStudentDailyPractice,
   student, admin,
@@ -165,16 +177,19 @@ module.exports.__local = {
  * внутри которого оно создаётся, — иначе из-за него не ушло бы и
  * сообщение в Telegram.
  */
-async function notifyStudent(uid, { type, title, body, link, skipTelegram }) {
+async function notifyStudent(uid, { type, title, body, link, skipTelegram, notificationId }) {
   try {
-    await db.collection("students").doc(uid).collection("notifications").add({
+    const notifications = db.collection("students").doc(uid).collection("notifications");
+    const payload = {
       type,
       title,
       body: body || null,
       link: link || null,
       read: false,
       createdAt: FieldValue.serverTimestamp(),
-    });
+    };
+    if (notificationId) await notifications.doc(notificationId).set(payload);
+    else await notifications.add(payload);
   } catch (e) {
     logger.error("notifyStudent", uid, type, e);
   }
@@ -294,14 +309,8 @@ function moduleEntries(progress) {
   );
 }
 
-/** Пройдены ли ВСЕ модули программы, а не только те, что ученик открывал.
- *  Без проверки количества человек с одним-двумя сданными модулями формально
- *  проходил бы «все со статусом done» — [].every() истинно на пустом списке,
- *  а фильтр оставляет только те модули, что вообще есть в прогрессе. Отсюда и
- *  TOTAL_MODULES (см. комментарий при его объявлении). Одна реализация на оба
- *  места — выпуск в ленту и предложение сертификата админу: раньше они
- *  считали по-разному, и кнопка «выдать сертификат» могла предложиться при
- *  неполном прохождении курса. */
+/** Legacy display mirror completion, retained only for historical feed events.
+ * Authoritative credentials are issued exclusively by the academic service. */
 function progressShowsGraduation(progress) {
   const mods = moduleEntries(progress).filter(([, v]) => v.status);
   return mods.length >= TOTAL_MODULES && mods.every(([, v]) => v.status === "done");
@@ -438,14 +447,6 @@ async function onStudentChanged(uid, change) {
         link: "/pages/modules/index.html",
       });
     }
-    if (!before.certificateGranted && after.certificateGranted) {
-      await notifyStudent(uid, {
-        type: "certificate",
-        title: "Вам выдан сертификат",
-        body: "Наставник подтвердил завершение курса. Сертификат можно открыть и скачать.",
-        link: "/pages/certificate/index.html",
-      });
-    }
     if (!before.rukyaProAccess && after.rukyaProAccess) {
       await notifyStudent(uid, {
         type: "rukyaPro",
@@ -482,20 +483,6 @@ async function onStudentChanged(uid, change) {
 
     const name = after.name || uid;
     const buttons = [[{ text: "💬 Написать", callback_data: `reply:${uid}` }]];
-    const allDone = progressShowsGraduation(pA);
-    // Кнопку «выдать сертификат» предлагаем только тогда, когда пройдено
-    // и то и другое: модули и супервизия (решение автора 2026-07-27).
-    // Раньше она появлялась за одни тесты — то есть за прочитанное, а не
-    // за умение. Автор при этом может выдать сертификат из карточки
-    // ученика в любой момент: у него бывают основания, которых система
-    // не знает.
-    const svAccepted = after.supervision?.accepted || 0;
-    const svPassed = svAccepted >= (COURSE_CASES_REQUIRED);
-    if (allDone && svPassed && !after.certificateGranted) {
-      buttons.unshift([{ text: "🎓 Выдать сертификат", callback_data: `cert:${uid}` }]);
-    } else if (allDone && !svPassed && !after.certificateGranted) {
-      lines.push(`Супервизия: ${svAccepted} из ${COURSE_CASES_REQUIRED} — сертификат ждёт разборов`);
-    }
     await tg("sendMessage", {
       chat_id: CHAT,
       text: `📊 <b>Прогресс: ${name}</b>\n${lines.join("\n")}`,
@@ -561,15 +548,10 @@ async function buildFeedEntries(uid, before, after, pB, pA) {
     await pushFeed(uid, "graduate", "all", { firstName: name });
   }
 
-  // Сертификат и доступ к RUKYA Pro — не события прошлого, а положение дел
-  // на сейчас. Поэтому они ходят в обе стороны: выдали — запись появилась,
+  // RUKYA Pro is a commercial grant; credentials use onCredentialChanged.
+  // Revocation removes the feed entry immediately.
   // отозвали — исчезла. Экзамены и практика выше так не делают намеренно:
-  // сданное однажды остаётся сданным.
-  if (!before.certificateGranted && after.certificateGranted) {
-    await pushFeed(uid, "certificate", "one", { firstName: name });
-  } else if (before.certificateGranted && !after.certificateGranted) {
-    await dropFeed(uid, "certificate", "one");
-  }
+
 
   if (!before.rukyaProAccess && after.rukyaProAccess) {
     await pushFeed(uid, "rukyaPro", "one", { firstName: name });
@@ -578,57 +560,56 @@ async function buildFeedEntries(uid, before, after, pB, pA) {
   }
 }
 
-/** Заключение наставника, выставленное НА САЙТЕ, — ученику.
- *
- * Запрос автора 2026-07-28: проверять разборы можно теперь и на сайте, а не
- * только в боте. Бот, выставляя вердикт, сам пишет ученику; сайт этого не
- * может — правила Firestore запрещают клиенту создавать уведомления, и
- * правильно делают: иначе ученик подделал бы себе «принято».
- *
- * Поэтому уведомление шлёт сервер, но ТОЛЬКО для вердиктов с сайта:
- * verdict.via === "site". Без этой проверки ученик получал бы два
- * сообщения на каждый вердикт из бота — одно от бота, одно отсюда.
- *
- * Заключение уходит целиком, а не превью: слова наставника здесь и есть
- * то, за что ученик платит.
- */
-async function onCaseChanged(uid, change) {
-  const before = change.before.data();
-  const after = change.after.data();
-
-    if (after.verdict?.via !== "site") return null;
-    if (before.status === after.status && before.verdict?.text === after.verdict?.text) return null;
-    if (!["accepted", "returned"].includes(after.status)) return null;
-
-    const accepted = after.status === "accepted";
-    const title = accepted ? `Случай ${after.n} принят` : `Случай ${after.n} возвращён на доработку`;
-
+/** Credential notifications are derived from server credentials, never from the
+ * legacy certificateGranted flag. Deterministic IDs make trigger retries safe. */
+async function onCredentialChanged(credentialId, change) {
+  const before = change.before.exists ? change.before.data() : {};
+  const after = change.after.exists ? change.after.data() : {};
+  const uid = after.uid || before.uid;
+  if (!uid) return null;
+  const isActive = (item) => item?.status === "active"
+    && (!item.expiresAt || Date.parse(item.expiresAt) > Date.now());
+  const wasActive = isActive(before);
+  const active = isActive(after);
+  if (active && !wasActive) {
+    const labels = {
+      independent_practitioner: "Независимый практик",
+      school_master: "Мастер школы",
+      legacy_exception: "Историческое исключение",
+    };
     await notifyStudent(uid, {
-      type: "supervision",
-      title,
-      body: after.verdict?.text || "",
-      link: "/pages/supervision/index.html",
+      type: "certificate",
+      title: `Сертификат: ${labels[after.type] || after.type}`,
+      body: after.type === "legacy_exception"
+        ? "Выдан исторический документ. Он не подтверждает mastery и не открывает трек мастера."
+        : "Сертификат подтверждён сервером. Откройте страницу проверки и скачивания.",
+      link: "/pages/certificate/index.html",
+      notificationId: `credential-${credentialId}`,
     });
-
-    // Допуск к практике — отдельным сообщением: это не рядовое событие.
-    if (accepted) {
-      const st = await db.doc(`students/${uid}`).get();
-      const n = st.data()?.supervision?.accepted || 0;
-      if (n >= COURSE_CASES_REQUIRED) {
-        await notifyStudent(uid, {
-          type: "supervision",
-          title: "Вы допущены к практике",
-          body: `Принято разборов: ${n} из ${COURSE_CASES_REQUIRED}. Наставник подтвердил вашу работу с живыми случаями.`,
-          link: "/pages/certificate/index.html",
-        });
-      }
+    if (after.type !== "legacy_exception") {
+      const student = await db.doc(`students/${uid}`).get();
+      await pushFeed(uid, "certificate", after.type, { firstName: feedName(student.data()) });
     }
+  } else if (wasActive && !active && change.after.exists) {
+    await dropFeed(uid, "certificate", before.type);
+    await notifyStudent(uid, {
+      type: "certificate",
+      title: "Сертификат отозван или истёк",
+      body: "Действующий серверный сертификат отсутствует. Обратитесь к наставнику.",
+      link: "/pages/certificate/index.html",
+      notificationId: `credential-${credentialId}-inactive`,
+    });
+  }
   return null;
 }
 
-exports.onCaseVerdict = functions.region(REGION).runWith({ memory: "256MB" }).firestore
-  .document("students/{uid}/cases/{caseId}")
-  .onUpdate(async (change, ctx) => onCaseChanged(ctx.params.uid, change));
+exports.onCredentialCreated = functions.region(REGION).runWith({ memory: "256MB" }).firestore
+  .document("credentials/{credentialId}")
+  .onCreate(async (snap, ctx) => onCredentialChanged(ctx.params.credentialId, { before: { exists: false, data: () => ({}) }, after: snap }));
+
+exports.onCredentialChanged = functions.region(REGION).runWith({ memory: "256MB" }).firestore
+  .document("credentials/{credentialId}")
+  .onUpdate(async (change, ctx) => onCredentialChanged(ctx.params.credentialId, change));
 
 // ─────────────────────────────────────────────────
 // WEBHOOK (кнопки + ответы + команды)
@@ -702,6 +683,25 @@ exports.telegramWebhook = functions.region(REGION).https.onRequest(async (req, r
   res.sendStatus(200);
 });
 
+async function academicSummary(uid, legacyProgress = {}) {
+  try {
+    const profile = await academicService.getProfile(uid);
+    const scores = [
+      ...Object.values(profile.bookPasses || {}).map((item) => item.score),
+      ...Object.values(profile.moduleExamPasses || {}).map((item) => item.score),
+    ].filter((score) => typeof score === "number");
+    return {
+      modulesDone: Object.values(profile.modules || {}).filter((module) => module.done === true).length,
+      average: scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length * 100) : null,
+      credentials: profile.credentials || [],
+    };
+  } catch (error) {
+    logger.warn("academic summary", uid, error);
+    const modulesDone = moduleEntries(legacyProgress).filter(([, module]) => module.status === "done").length;
+    return { modulesDone, average: null, credentials: [] };
+  }
+}
+
 async function handleCallback(cb) {
   const [action, uid] = cb.data.split(":");
   const cbId = cb.id;
@@ -756,16 +756,6 @@ async function handleCallback(cb) {
       await tg("sendMessage", { chat_id: CHAT, text: `❌ <b>${name}</b> — оплата отменена`, parse_mode: "HTML" });
       break;
     }
-    case "cert": {
-      if (!s) { await ack(cbId, "Ученик не найден"); return; }
-      await db.doc(`students/${uid}`).update({
-        certificateGranted: true,
-        certificateGrantedAt: FieldValue.serverTimestamp(),
-      });
-      await ack(cbId, "🎓 Сертификат выдан");
-      await tg("sendMessage", { chat_id: CHAT, text: `🎓 <b>${name}</b> — сертификат выдан`, parse_mode: "HTML" });
-      break;
-    }
     case "reply": {
       await db.doc("bot_state/pending_reply").set({ uid, name, ts: Date.now() });
       await ack(cbId);
@@ -779,22 +769,15 @@ async function handleCallback(cb) {
     }
     case "info": {
       if (!s) { await ack(cbId, "Ученик не найден"); return; }
-      const pr = s.progress || {};
-      const done = Object.entries(pr)
-        .filter(([k, v]) => k !== "activityDates" && k !== "books" && typeof v === "object" && v?.status === "done")
-        .length;
-      const scores = Object.entries(pr)
-        .filter(([k, v]) => k !== "activityDates" && k !== "books" && typeof v === "object" && v?.quizScore != null)
-        .map(([, v]) => v.quizScore);
-      const avg = scores.length ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 100) : "—";
+      const summary = await academicSummary(uid, s.progress);
       const lastSeen = s.lastSeenAt ? new Date(s.lastSeenAt.toDate()).toLocaleDateString("ru-RU") : "—";
       const text = [
         `📋 <b>${s.name || "—"}</b>`,
         `Email: ${s.email || "—"}`,
         `Оплата: ${s.paid ? "✅ да" : "❌ нет"}`,
-        `Модулей: ${done}/${TOTAL_MODULES}`,
-        `Средний балл: ${avg}%`,
-        `Сертификат: ${s.certificateGranted ? "✅ да" : "❌ нет"}`,
+        `Модулей: ${summary.modulesDone}/${TOTAL_MODULES}`,
+        `Средний балл: ${summary.average === null ? "—" : summary.average + "%"}`,
+        `Сертификаты: ${summary.credentials.length ? summary.credentials.map((item) => item.type).join(", ") : "нет"}`,
         `Последний визит: ${lastSeen}`,
       ].join("\n");
       await ack(cbId);
@@ -804,7 +787,6 @@ async function handleCallback(cb) {
           [s.paid
             ? { text: "❌ Отменить оплату", callback_data: `unpay:${uid}` }
             : { text: "✅ Подтвердить оплату", callback_data: `pay:${uid}` }],
-          [{ text: "🎓 Выдать сертификат", callback_data: `cert:${uid}` }],
           [{ text: "💬 Написать", callback_data: `reply:${uid}` }],
           [{ text: "🗑 Удалить ученика", callback_data: `del:${uid}` }],
         ]},
@@ -876,13 +858,10 @@ async function handleMessage(msg) {
     if (!list.length) { await tg("sendMessage", { chat_id: CHAT, text: "Список пуст." }); return; }
 
     for (const s of list) {
-      const pr = s.progress || {};
-      const done = Object.entries(pr)
-        .filter(([k, v]) => k !== "activityDates" && k !== "books" && typeof v === "object" && v?.status === "done")
-        .length;
+      const summary = await academicSummary(s.uid, s.progress);
       await tg("sendMessage", {
         chat_id: CHAT,
-        text: `${s.paid ? "✅" : "⬜"} <b>${s.name || "—"}</b> · ${s.email || ""} · ${done}/${TOTAL_MODULES}`,
+        text: `${s.paid ? "✅" : "⬜"} <b>${s.name || "—"}</b> · ${s.email || ""} · ${summary.modulesDone}/${TOTAL_MODULES}`,
         parse_mode: "HTML",
         reply_markup: { inline_keyboard: [[{ text: "📋 Подробнее", callback_data: `info:${s.uid}` }]] },
       });
@@ -894,7 +873,8 @@ async function handleMessage(msg) {
     const snaps = await db.collection("students").get();
     const all = snaps.docs.map((d) => d.data());
     const paid = all.filter((s) => s.paid).length;
-    const certs = all.filter((s) => s.certificateGranted).length;
+    const credentialSnap = await db.collection("credentials").where("status", "==", "active").get();
+    const certs = credentialSnap.docs.filter((doc) => !doc.data().expiresAt || Date.parse(doc.data().expiresAt) > Date.now()).length;
     await tg("sendMessage", {
       chat_id: CHAT,
       text: `<b>📊 Статистика</b>\nВсего учеников: ${all.length}\nОплатили: ${paid}\nСертификатов: ${certs}`,
@@ -942,7 +922,8 @@ async function runDailyReminders() {
 
     for (const doc of snaps.docs) {
       const s = doc.data();
-      if (s.certificateGranted) continue; // выпускник — не трогаем
+      const summary = await academicSummary(doc.id, s.progress);
+      if (summary.credentials.some((item) => ["independent_practitioner", "school_master"].includes(item.type))) continue;
 
       const lastSeen = s.lastSeenAt?.toDate?.()?.getTime?.() || 0;
       const daysSince = Math.floor((now - lastSeen) / DAY);
@@ -1010,7 +991,10 @@ async function runStudentDailyPractice() {
         const s = await student.findStudent(link.id);
         if (!s) continue;
         const list = student.todayTasks(s);
-        if (!list.length) continue;
+        const dueSnap = await db.collection("students").doc(s.uid).collection("repetitionItems")
+          .where("dueAt", "<=", new Date().toISOString()).limit(3).get();
+        const due = dueSnap.docs.map((doc) => doc.data());
+        if (!list.length && !due.length) continue;
 
         const rows = list.slice(0, 6).map(({ a, streak }) =>
           [{ text: `${a.title.slice(0, 45)} · ${streak}/${a.days}`, callback_data: `t:${a.id}` }]);
@@ -1019,7 +1003,8 @@ async function runStudentDailyPractice() {
         await student.send(link.id, [
           "<b>🗓 Сегодня</b>", "",
           ...list.slice(0, 6).map(({ a, streak }) => `• ${a.title} — серия ${streak} из ${a.days}`),
-          "", "Пропуск обнуляет серию — она считается только подряд.",
+          ...(due.length ? ["", "<b>🔁 Повторение</b>", ...due.map((item) => `• ${item.sourceType === "knowledge" ? "Знание" : "Практика"}: ${item.itemKey}`)] : []),
+          ...(list.length ? ["", "Пропуск обнуляет серию — она считается только подряд."] : []),
         ].join("\n"), rows);
         sent += 1;
       } catch (e) {

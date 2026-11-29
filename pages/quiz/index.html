@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%2732%27 fill=%27%23b0842c%27/%3E%3Ctext x=%2732%27 y=%2745%27 font-size=%2734%27 text-anchor=%27middle%27 fill=%27white%27 font-family=%27serif%27%3E%D8%B4%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='32' fill='%23b0842c'/%3E%3Ctext x='32' y='45' font-size='34' text-anchor='middle' fill='white' font-family='serif'%3E%D8%B4%3C/text%3E%3C/svg%3E">
 <title>Тест — Онлайн-школа рукии</title>
 <link rel="stylesheet" href="../../design/tokens.css?v=24">
 <link rel="stylesheet" href="../../design/base.css?v=77">
@@ -17,14 +17,11 @@
   <div id="site-footer"></div>
 
   <script type="module">
-    import { renderHeader, renderFooter } from "../js/layout.js?v=42";
-    import { t, getLang, moduleTitle } from "../js/i18n.js?v=42";
-    import { getModule, QUIZ_PASS_THRESHOLD, MODULES, bookKey } from "../js/modules-data.js?v=54";
-    import { QUIZZES } from "../js/quiz-data.js?v=12";
-    import { loadExamDoc } from "../js/exam-loader.js?v=14";
-    import { assignmentsForBook } from "../js/assignments-data.js?v=14";
-    import { watchAuth, getStudentProfile, isAdmin } from "../../integration/auth.js?v=15";
-    import { recordQuizResult, recordBookQuizResult } from "../../integration/firestore.js?v=29";
+    import { renderHeader, renderFooter, showLoadError } from "../js/layout.js?v=43";
+    import { t, getLang, moduleTitle } from "../js/i18n.js?v=45";
+    import { getModule, MODULES } from "../js/modules-data.js?v=57";
+    import { watchAuth, getStudentProfile, isAdmin } from "../../integration/auth.js?v=16";
+    import { startAcademicExam, submitAcademicExam } from "../../integration/academic.js?v=3";
     import { withBase } from "../js/base-path.js?v=6";
 
     renderHeader("learn");
@@ -32,61 +29,50 @@
     document.documentElement.lang = getLang();
 
     const params = new URLSearchParams(location.search);
-    const params_moduleId = Number(params.get("module"));
+    const moduleId = Number(params.get("module"));
     const examPath = params.get("exam");
-    const root = document.getElementById("quiz-root");
     const isBookQuiz = !!examPath;
-
-    let currentUser = null;
-    let currentStudentName = "";
-
-    /* ── Перемешивание (Fisher-Yates) ───────────────────────────── */
-    function shuffle(arr) {
-      const a = [...arr];
-      for (let i = a.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [a[i], a[j]] = [a[j], a[i]];
-      }
-      return a;
-    }
-
-    /** Перемешиваем и вопросы, и варианты внутри каждого вопроса.
-     *  Обновляем correct-индекс после перемешивания вариантов. */
-    function shuffleQuiz(questions) {
-      const shuffledQs = shuffle(questions);
-      return shuffledQs.map((q) => {
-        const indices = q.options.map((_, i) => i);
-        const shuffledIndices = shuffle(indices);
-        return {
-          q: q.q,
-          options: shuffledIndices.map((i) => q.options[i]),
-          correct: shuffledIndices.indexOf(q.correct),
-        };
-      });
-    }
-
-    /* ── Буквы вариантов ────────────────────────────────────────── */
+    const root = document.getElementById("quiz-root");
     const LETTERS = getLang() === "ru" ? ["А", "Б", "В", "Г", "Д", "Е", "Ж", "З"] : ["A", "B", "C", "D", "E", "F", "G", "H"];
+    const storageKey = `raqiy-exam-request:${isBookQuiz ? examPath : moduleId}`;
 
-    /* ── Таймер ─────────────────────────────────────────────────── */
-    function createTimer() {
-      let seconds = 0;
-      let interval = null;
-      const fmt = () => {
-        const m = Math.floor(seconds / 60);
-        const s = seconds % 60;
-        return `${m}:${String(s).padStart(2, "0")}`;
-      };
-      return {
-        start() { interval = setInterval(() => { seconds++; this.onTick?.(fmt()); }, 1000); },
-        stop() { clearInterval(interval); },
-        get elapsed() { return seconds; },
-        get display() { return fmt(); },
-      };
+    let owner = null;
+    let lesson = null;
+    let quizTitle = "";
+    let kind = "";
+    let targetId = "";
+    let bookDoc = null;
+    let attempt = null;
+    let answers = {};
+    let current = 0;
+    let timerInterval = null;
+    let submitting = false;
+    let finished = false;
+
+    function esc(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
     }
 
-    /* ── Стена доступа ──────────────────────────────────────────── */
-    function accessWallHtml(kind) {
+    function resolveTarget() {
+      if (isBookQuiz) {
+        owner = MODULES.find((module) => module.lessons.some((item) => item.exam === examPath));
+        lesson = owner?.lessons.find((item) => item.exam === examPath);
+        if (!owner || !lesson) return false;
+        kind = "book";
+        targetId = examPath;
+        quizTitle = lesson.title;
+        bookDoc = lesson.doc;
+        return true;
+      }
+      owner = getModule(moduleId);
+      if (!owner) return false;
+      kind = "module";
+      targetId = String(owner.id);
+      quizTitle = `${t("module.n")} ${owner.id}. ${moduleTitle(owner)}`;
+      return true;
+    }
+
+    function accessWall(kind) {
       if (kind === "guest") {
         return `
           <div class="card paywall-card">
@@ -110,365 +96,222 @@
         </div>`;
     }
 
-    /* ══════════════════════════════════════════════════════════════
-       ГЛАВНАЯ ЛОГИКА ЭКЗАМЕНА
-       ══════════════════════════════════════════════════════════════ */
-    async function init() {
-      // bookDoc нужен уже после сдачи: сданный экзамен книги открывает её
-      // упражнение (решение автора 2026-07-27), и на экране результата мы
-      // ведём прямо к нему — иначе ученик не узнает, что оно открылось.
-      let mod, questions, quizTitle, resultKey, bookDoc = null;
-
-      if (isBookQuiz) {
-        const owner = MODULES.find((m) => m.lessons.some((l) => l.exam === examPath));
-        const lesson = owner?.lessons.find((l) => l.exam === examPath);
-        if (!owner || !lesson) { root.innerHTML = `<p>${t("quiz.notFound")}</p>`; return; }
-        try {
-          const exam = await loadExamDoc(examPath);
-          mod = owner;
-          questions = shuffleQuiz(exam.questions);
-          quizTitle = exam.meta.title || lesson.title;
-          resultKey = bookKey(lesson.doc);
-          bookDoc = lesson.doc;
-        } catch (err) { root.innerHTML = `<p class="field-error">${err.message}</p>`; return; }
-      } else {
-        mod = getModule(params_moduleId);
-        const rawQ = QUIZZES[params_moduleId];
-        questions = rawQ ? shuffleQuiz(rawQ) : null;
-        quizTitle = mod ? `${t("module.n")} ${mod.id}. ${moduleTitle(mod)}` : "";
-        resultKey = mod?.id;
-      }
-
-      if (!mod || !questions || !questions.length) {
-        root.innerHTML = `<p>${t("quiz.notReady")}</p>`;
-        return;
-      }
-
-      let current = 0;
-      const answers = new Array(questions.length).fill(null);
-      const answeredFlags = new Array(questions.length).fill(false);
-
-      // Таймер
-      const timer = createTimer();
-      timer.start();
-
-      // Предупреждение при случайном уходе со страницы
-      const warnLeave = (e) => { e.preventDefault(); };
-      window.addEventListener("beforeunload", warnLeave);
-      /** Свои ссылки не должны вызывать браузерное «Изменения могут не
-       *  сохраниться». Человек нажимает кнопку САМОГО САЙТА — «Прервать
-       *  тест» или пункт меню — и получает пугающий системный диалог.
-       *  Снимаем предупреждение перед уходом по любой нашей ссылке. */
-      const dropLeaveWarning = () => window.removeEventListener("beforeunload", warnLeave);
-      document.addEventListener("click", (e) => {
-        const a = e.target.closest("a[href]");
-        // Только ссылки, которые ДЕЙСТВИТЕЛЬНО уводят со страницы. Раньше
-        // предупреждение снимал любой якорь («к содержимому», ссылка на
-        // модуль в тексте) — и после одного такого клика защита от
-        // случайного ухода не возвращалась до конца теста.
-        if (!a) return;
-        const href = a.getAttribute("href") || "";
-        if (href.startsWith("#") || a.target === "_blank") return;
-        dropLeaveWarning();
-      }, true);
-
-      const exitHref = isBookQuiz
-        ? withBase(`/pages/modules/module.html?id=${mod.id}`)
+    function introHtml() {
+      const backHref = isBookQuiz
+        ? withBase(`/pages/modules/module.html?id=${owner.id}`)
         : withBase("/pages/dashboard/student.html");
-
-      /* ── Навигационные точки ── */
-      function renderDots() {
-        return questions.map((_, i) => {
-          let cls = "quiz-dot";
-          if (i === current) cls += " is-current";
-          else if (answeredFlags[i]) {
-            cls += answers[i] === questions[i].correct ? " is-correct-dot" : " is-wrong-dot";
-          }
-          // Отвеченный вопрос переоткрыть нельзя — значит кнопка должна
-          // быть отключена, а не молча игнорировать нажатие. Раньше она
-          // выглядела рабочей: курсор-палец, увеличение при наведении.
-          const dead = answeredFlags[i] || i === current;
-          return `<button type="button" class="${cls}" data-go="${i}"${dead ? " disabled" : ""} title="${t("quiz.question")} ${i + 1}" aria-label="${t("quiz.question")} ${i + 1}"></button>`;
-        }).join("");
-      }
-
-      /* ── Рендер текущего вопроса ── */
-      function render() {
-        const q = questions[current];
-        const pct = ((current) / questions.length) * 100;
-
-        root.innerHTML = `
-          <a class="btn btn-ghost btn-sm" href="${exitHref}" style="margin-bottom: var(--rp-space-3);">${t("quiz.abort")}</a>
-          <div class="quiz-header">
-            <p class="quiz-header__title">${quizTitle}</p>
-            <span class="quiz-timer" id="timer-display"><span class="quiz-timer__icon">⏱</span> <span id="timer-text">${timer.display}</span></span>
-          </div>
-          <div class="quiz-progress" role="progressbar" aria-valuenow="${current}" aria-valuemin="0" aria-valuemax="${questions.length}">
-            <div class="quiz-progress__bar" style="width:${pct}%"></div>
-          </div>
-          <div class="quiz-dots" id="quiz-dots">${renderDots()}</div>
-          <div class="quiz-card" id="quiz-card">
-            <div class="quiz-card__number">${current + 1}</div>
-            <div class="quiz-card__question">${q.q}</div>
-            <div id="options"></div>
-            <p id="quiz-feedback" class="quiz-feedback" role="status" aria-live="polite"></p>
-            <div class="quiz-nav">
-              <button id="prev-btn" class="btn btn-ghost btn-sm" ${current === 0 ? "disabled" : ""}>${t("quiz.prev")}</button>
-              <span class="quiz-nav__counter">${current + 1} / ${questions.length}</span>
-              <button id="next-btn" class="btn btn-primary btn-sm" disabled>${t("quiz.forward")}</button>
-            </div>
-          </div>
-        `;
-
-        // Обновление таймера в реальном времени
-        timer.onTick = (t) => {
-          const el = document.getElementById("timer-text");
-          if (el) el.textContent = t;
-        };
-
-        // Навигация по точкам
-        document.getElementById("quiz-dots").addEventListener("click", (e) => {
-          const btn = e.target.closest("[data-go]");
-          if (!btn) return;
-          const idx = Number(btn.dataset.go);
-          if (answeredFlags[idx] || idx === current) return; // нельзя вернуться к отвеченному
-          current = idx;
-          render();
-        });
-
-        const optionsRoot = document.getElementById("options");
-        const feedbackEl = document.getElementById("quiz-feedback");
-        const nextBtn = document.getElementById("next-btn");
-        const prevBtn = document.getElementById("prev-btn");
-        let answered = answeredFlags[current];
-
-        // Если этот вопрос уже отвечен (вернулись назад) — показываем результат
-        if (answered) {
-          q.options.forEach((opt, i) => {
-            const btn = document.createElement("button");
-            btn.className = "quiz-option";
-            btn.type = "button";
-            btn.disabled = true;
-            btn.innerHTML = `<span class="quiz-option__letter">${LETTERS[i]}</span> <span>${opt}</span>`;
-            if (i === answers[current]) {
-              btn.setAttribute("aria-pressed", "true");
-              btn.classList.add(i === q.correct ? "is-correct" : "is-wrong");
-            }
-            if (i === q.correct) btn.classList.add("is-correct");
-            optionsRoot.appendChild(btn);
-          });
-          feedbackEl.textContent = answers[current] === q.correct ? t("quiz.correct") : t("quiz.incorrect");
-          nextBtn.disabled = false;
-          nextBtn.textContent = current < questions.length - 1 ? t("quiz.forward") : t("quiz.finishBtn");
-        } else {
-          // Свежий вопрос — ждём ответ
-          q.options.forEach((opt, i) => {
-            const btn = document.createElement("button");
-            btn.className = "quiz-option";
-            btn.type = "button";
-            btn.innerHTML = `<span class="quiz-option__letter">${LETTERS[i]}</span> <span>${opt}</span>`;
-            btn.setAttribute("aria-pressed", "false");
-            btn.addEventListener("click", () => {
-              if (answered) return;
-              answered = true;
-              answeredFlags[current] = true;
-              answers[current] = i;
-              const isCorrect = i === q.correct;
-              btn.setAttribute("aria-pressed", "true");
-              btn.classList.add(isCorrect ? "is-correct" : "is-wrong");
-              if (!isCorrect) optionsRoot.children[q.correct].classList.add("is-correct");
-              [...optionsRoot.children].forEach((c) => { c.disabled = true; });
-              feedbackEl.textContent = isCorrect ? t("quiz.correct") : t("quiz.incorrect");
-              nextBtn.disabled = false;
-              nextBtn.textContent = current < questions.length - 1 ? t("quiz.forward") : t("quiz.finishBtn");
-              nextBtn.focus();
-
-              // Обновить точки
-              const dots = document.getElementById("quiz-dots");
-              if (dots) dots.innerHTML = renderDots();
-            });
-            optionsRoot.appendChild(btn);
-          });
-        }
-
-        // Кнопка «Далее»
-        nextBtn.addEventListener("click", () => {
-          if (current < questions.length - 1) { current++; render(); }
-          else finish();
-        });
-
-        // Кнопка «Назад»
-        prevBtn.addEventListener("click", () => {
-          if (current > 0) { current--; render(); }
-        });
-      }
-
-      /* ── Экран результата ── */
-      async function finish() {
-        timer.stop();
-        window.removeEventListener("beforeunload", warnLeave);
-        const correctCount = answers.filter((a, i) => a === questions[i].correct).length;
-        const ratio = correctCount / questions.length;
-        const passed = ratio >= QUIZ_PASS_THRESHOLD;
-        const pctNum = Math.round(ratio * 100);
-
-        // ⚠️ РЕЗУЛЬТАТ МОЖНО БЫЛО ПОТЕРЯТЬ БЕЗ ВОЗВРАТА (аудит 2026-07-27).
-        // Сдал на 90%, сеть моргнула — балл не записан, и повторить
-        // сохранение было нечем: только пересдавать весь экзамен заново.
-        // Теперь функция сохранения вынесена, и её вызывает кнопка.
-        const saveResult = () => (isBookQuiz
-          ? recordBookQuizResult(currentUser.uid, resultKey, ratio, currentStudentName)
-          : recordQuizResult(currentUser.uid, resultKey, ratio, currentStudentName));
-
-        let saveFailed = false;
-        if (currentUser) {
-          try { await saveResult(); }
-          catch (e) { console.warn(e); saveFailed = true; }
-        }
-
-        // Сданный экзамен книги открывает её упражнение — ведём прямо к
-        // нему, а не только «назад к модулю». Иначе открывшееся упражнение
-        // остаётся незамеченным: ученик уходит из теста в список уроков.
-        const practiceHref = passed && isBookQuiz && bookDoc && assignmentsForBook(bookDoc).length
-          ? `../book.html?doc=${encodeURIComponent(bookDoc)}#book-assignments`
-          : "";
-        const backHref = isBookQuiz ? `../modules/module.html?id=${mod.id}` : "../dashboard/student.html";
-        const backLabel = isBookQuiz ? t("quiz.backModule") : t("quiz.backDash");
-
-        // SVG-кольцо
-        const R = 54, C = 2 * Math.PI * R;
-        const offset = C - (C * ratio);
-        const ringColor = passed ? "var(--rp-status-success)" : "var(--rp-status-danger)";
-
-        // Время
-        const mins = Math.floor(timer.elapsed / 60);
-        const secs = timer.elapsed % 60;
-        const timeStr = mins > 0 ? `${mins} ${t("quiz.min")} ${secs} ${t("quiz.sec")}` : `${secs} ${t("quiz.sec")}`;
-
-        // Разбор ответов (всегда показываем)
-        const reviewHtml = `
-          <div class="card" style="margin-top: var(--rp-space-4); text-align:left;">
-            <h3>${t("quiz.reviewTitle")}</h3>
-            <ol class="quiz-review">
-              ${questions.map((q, i) => {
-                const isCorrect = answers[i] === q.correct;
-                return `
-                  <li class="quiz-review__item">
-                    <p class="quiz-review__q">
-                      <span class="quiz-review__num ${isCorrect ? "is-correct" : "is-wrong"}">${i + 1}</span>
-                      <span>${q.q}</span>
-                    </p>
-                    ${!isCorrect ? `<p class="form-note" style="margin-left:2rem;">${t("quiz.yourAnswer")}: ${q.options[answers[i]] ?? "—"}</p>` : ""}
-                    <p class="form-note" style="margin-left:2rem;">${t("quiz.rightAnswer")}: ${q.options[q.correct]}</p>
-                  </li>`;
-              }).join("")}
-            </ol>
-          </div>`;
-
-        root.innerHTML = `
-          <div class="card quiz-result ${passed ? "quiz-result--passed" : "quiz-result--failed"}" style="text-align:center;">
-            <div class="quiz-result__icon" aria-hidden="true">${passed ? "🎉" : "📖"}</div>
-            <h2>${passed ? t("quiz.passed") : t("quiz.failed")}</h2>
-
-            <svg class="quiz-result__ring" width="140" height="140" viewBox="0 0 120 120">
-              <circle class="quiz-result__ring-bg" cx="60" cy="60" r="${R}"/>
-              <circle class="quiz-result__ring-fg" cx="60" cy="60" r="${R}"
-                stroke="${ringColor}"
-                stroke-dasharray="${C}"
-                stroke-dashoffset="${C}"
-                transform="rotate(-90 60 60)"
-                id="ring-fg"/>
-              <text class="quiz-result__ring-text" x="60" y="60">${pctNum}%</text>
-            </svg>
-
-            <p class="quiz-result__score-label">${t("quiz.passLine")} — ${Math.round(QUIZ_PASS_THRESHOLD * 100)}%</p>
-
-            <div class="quiz-result__stats">
-              <div class="quiz-result__stat">
-                <div class="quiz-result__stat-value">${correctCount}/${questions.length}</div>
-                <div class="quiz-result__stat-label">${t("quiz.correctCount")}</div>
-              </div>
-              <div class="quiz-result__stat">
-                <div class="quiz-result__stat-value">${timeStr}</div>
-                <div class="quiz-result__stat-label">${t("quiz.timeSpent")}</div>
-              </div>
-            </div>
-
-            ${saveFailed ? `
-              <p class="field-error">${t("quiz.saveFailed")}</p>
-              <p><button type="button" class="btn btn-outline btn-sm" id="quiz-resave">${t("quiz.saveRetry")}</button></p>` : ""}
-            ${!currentUser ? `<p class="form-note">${t("quiz.notLoggedIn")} <a href="${withBase("/pages/auth/login.html")}">${t("auth.login")}</a></p>` : ""}
-
-            <div class="quiz-result__actions">
-              ${passed
-                ? `${practiceHref ? `<a class="btn btn-primary" href="${practiceHref}">${t("quiz.toPractice")}</a>` : ""}
-                   <a class="btn ${practiceHref ? "btn-outline" : "btn-primary"}" href="${backHref}">${backLabel}</a>`
-                : `<button class="btn btn-primary" onclick="location.reload()">${t("quiz.retry")}</button>
-                   <a class="btn btn-outline" href="${backHref}">${backLabel}</a>`}
-            </div>
-          </div>
-          ${reviewHtml}
-        `;
-
-        // Повторное сохранение результата — без пересдачи всего экзамена.
-        document.getElementById("quiz-resave")?.addEventListener("click", async (e) => {
-          const btn = e.currentTarget;
-          btn.disabled = true;
-          btn.textContent = t("quiz.saving");
-          try {
-            await saveResult();
-            // ⚠️ ЗДЕСЬ НЕЛЬЗЯ ЗВАТЬ render(): она рисует ТЕКУЩИЙ ВОПРОС, а
-            // экран результата собирает finish(). Перерисовка выбрасывала
-            // человека обратно в уже завершённый тест и стирала его балл с
-            // экрана (поймано проверкой до выкладки). Меняем только сам
-            // блок ошибки.
-            saveFailed = false;
-            const box = btn.closest(".quiz-result, div, section") || btn.parentElement;
-            const errText = document.querySelector(".quiz-result .field-error");
-            if (errText) {
-              errText.classList.remove("field-error");
-              errText.classList.add("form-note");
-              errText.textContent = t("quiz.saveOk");
-            }
-            btn.remove();
-          } catch (err) {
-            console.warn("повторное сохранение результата", err);
-            btn.disabled = false;
-            btn.textContent = t("quiz.saveRetry");
-          }
-        });
-
-        // Анимация кольца
-        requestAnimationFrame(() => {
-          const fg = document.getElementById("ring-fg");
-          if (fg) fg.style.strokeDashoffset = offset;
-        });
-      }
-
-      render();
+      return `
+        <a class="btn btn-ghost btn-sm" href="${backHref}" style="margin-bottom:var(--rp-space-3);">${t("quiz.abort")}</a>
+        <div class="card">
+          <p class="eyebrow eyebrow--muted">${isBookQuiz ? t("quiz.bookExam") : t("quiz.moduleExam")}</p>
+          <h1 style="margin-top:0;">${esc(quizTitle)}</h1>
+          <p class="form-note">${t("quiz.serverNote")}</p>
+          <ul class="form-note">
+            <li>${t("quiz.serverRule1")}</li>
+            <li>${t("quiz.serverRule2")}</li>
+            <li>${t("quiz.serverRule3")}</li>
+          </ul>
+          <button class="btn btn-primary" id="start-exam">${t("quiz.start")}</button>
+          <p class="field-error" id="start-error" hidden></p>
+        </div>`;
     }
 
-    /* ── Авторизация + стена доступа ── */
-    let started = false;
-    watchAuth(async (user) => {
-      currentUser = user;
-      if (started) return;
-      if (!user) { root.innerHTML = accessWallHtml("guest"); return; }
-      let unlocked = false;
+    function requestId() {
+      const existing = sessionStorage.getItem(storageKey);
+      if (existing) return existing;
+      const value = crypto.randomUUID();
+      sessionStorage.setItem(storageKey, value);
+      return value;
+    }
+
+    async function start() {
+      const button = document.getElementById("start-exam");
+      const error = document.getElementById("start-error");
+      button.disabled = true;
+      button.textContent = t("quiz.starting");
+      error.hidden = true;
       try {
-        const [profile, admin] = await Promise.all([getStudentProfile(user.uid), isAdmin(user.uid)]);
-        currentStudentName = profile?.name || "";
-        unlocked = admin || !!profile?.fullAccess || !!profile?.paid;
+        attempt = await startAcademicExam(kind, targetId, requestId());
+        answers = {};
+        current = 0;
+        finished = false;
+        renderQuestion();
+        startTimer();
       } catch (err) {
-        console.warn(err);
-        root.innerHTML = `
-          <p class="field-error">${t("quiz.accessError")}</p>
-          <button class="btn btn-outline btn-sm" type="button" onclick="location.reload()">${t("quiz.retry")}</button>`;
+        error.textContent = err.message;
+        error.hidden = false;
+        button.disabled = false;
+        button.textContent = t("quiz.start");
+      }
+    }
+
+    function timeLeft() {
+      if (!attempt?.expiresAt) return 0;
+      return Math.max(0, Math.floor((Date.parse(attempt.expiresAt) - Date.now()) / 1000));
+    }
+
+    function startTimer() {
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        const seconds = timeLeft();
+        const el = document.getElementById("timer-text");
+        if (el) el.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+        if (seconds <= 0 && !finished && !submitting) finish();
+      }, 1000);
+    }
+
+    function renderQuestion() {
+      const question = attempt.questions[current];
+      const selected = answers[question.id];
+      const backHref = isBookQuiz
+        ? withBase(`/pages/modules/module.html?id=${owner.id}`)
+        : withBase("/pages/dashboard/student.html");
+      root.innerHTML = `
+        <a class="btn btn-ghost btn-sm" href="${backHref}" style="margin-bottom:var(--rp-space-3);">${t("quiz.abort")}</a>
+        <div class="quiz-header">
+          <p class="quiz-header__title">${esc(quizTitle)}</p>
+          <span class="quiz-timer"><span class="quiz-timer__icon">⏱</span> <span id="timer-text">${Math.floor(timeLeft() / 60)}:${String(timeLeft() % 60).padStart(2, "0")}</span></span>
+        </div>
+        <div class="quiz-progress" role="progressbar" aria-valuenow="${current + 1}" aria-valuemin="1" aria-valuemax="${attempt.questions.length}">
+          <div class="quiz-progress__bar" style="width:${((current + 1) / attempt.questions.length) * 100}%"></div>
+        </div>
+        <div class="quiz-dots">
+          ${attempt.questions.map((item, index) => `<button type="button" class="quiz-dot ${index === current ? "is-current" : ""} ${answers[item.id] ? "is-answered" : ""}" data-go="${index}" aria-label="${t("quiz.question")} ${index + 1}"></button>`).join("")}
+        </div>
+        <div class="quiz-card">
+          <div class="quiz-card__number">${current + 1}</div>
+          <div class="quiz-card__question">${esc(question.q)}</div>
+          <div id="options">
+            ${question.options.map((option, index) => `
+              <button type="button" class="quiz-option ${selected === option.id ? "is-selected" : ""}" data-option="${esc(option.id)}" aria-pressed="${selected === option.id}">
+                <span class="quiz-option__letter">${LETTERS[index] || index + 1}</span>
+                <span>${esc(option.text)}</span>
+              </button>`).join("")}
+          </div>
+          <p class="field-error" id="submit-error" hidden></p>
+          <div class="quiz-nav">
+            <button id="prev-btn" class="btn btn-ghost btn-sm" ${current === 0 ? "disabled" : ""}>${t("quiz.prev")}</button>
+            <span class="quiz-nav__counter">${current + 1} / ${attempt.questions.length}</span>
+            ${current < attempt.questions.length - 1
+              ? `<button id="next-btn" class="btn btn-primary btn-sm">${t("quiz.forward")}</button>`
+              : `<button id="finish-btn" class="btn btn-primary btn-sm">${t("quiz.finishBtn")}</button>`}
+          </div>
+        </div>`;
+
+      root.querySelector("[data-go]")?.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-go]");
+        if (!button) return;
+        current = Number(button.dataset.go);
+        renderQuestion();
+      });
+      root.querySelector("#prev-btn")?.addEventListener("click", () => {
+        if (current > 0) { current -= 1; renderQuestion(); }
+      });
+      root.querySelector("#next-btn")?.addEventListener("click", () => {
+        if (current < attempt.questions.length - 1) { current += 1; renderQuestion(); }
+      });
+      root.querySelector("#finish-btn")?.addEventListener("click", finish);
+      root.querySelectorAll("[data-option]").forEach((button) => {
+        button.addEventListener("click", () => {
+          answers[question.id] = button.dataset.option;
+          renderQuestion();
+        });
+      });
+    }
+
+    async function finish() {
+      if (submitting || finished) return;
+      const missing = attempt.questions.filter((question) => !answers[question.id]);
+      if (missing.length) {
+        current = attempt.questions.findIndex((question) => question.id === missing[0].id);
+        renderQuestion();
+        const error = document.getElementById("submit-error");
+        error.textContent = t("quiz.answerAll");
+        error.hidden = false;
         return;
       }
-      if (!unlocked) { root.innerHTML = accessWallHtml("unpaid"); return; }
-      started = true;
-      init();
+      submitting = true;
+      finished = true;
+      clearInterval(timerInterval);
+      const button = document.getElementById("finish-btn");
+      if (button) { button.disabled = true; button.textContent = t("quiz.saving"); }
+      try {
+        const outcome = await submitAcademicExam(attempt.attemptId, answers, `web-submit:${attempt.attemptId}`);
+        sessionStorage.removeItem(storageKey);
+        renderResult(outcome);
+      } catch (err) {
+        finished = false;
+        submitting = false;
+        renderQuestion();
+        const error = document.getElementById("submit-error");
+        error.textContent = err.message;
+        error.hidden = false;
+        const retry = document.getElementById("finish-btn");
+        if (retry) { retry.disabled = false; retry.textContent = t("quiz.finishBtn"); }
+      }
+    }
+
+    function renderResult(outcome) {
+      const result = outcome.result;
+      const passed = result.passed;
+      const backHref = isBookQuiz
+        ? withBase(`/pages/modules/module.html?id=${owner.id}`)
+        : withBase("/pages/dashboard/student.html");
+      const practiceHref = passed && isBookQuiz && bookDoc
+        ? withBase(`/pages/book.html?doc=${encodeURIComponent(bookDoc)}#book-assignments`)
+        : "";
+      root.innerHTML = `
+        <div class="card quiz-result ${passed ? "quiz-result--passed" : "quiz-result--failed"}" style="text-align:center;">
+          <div class="quiz-result__icon" aria-hidden="true">${passed ? "🎓" : "📖"}</div>
+          <h2>${passed ? t("quiz.passed") : t("quiz.failed")}</h2>
+          <p class="quiz-result__score-label">${result.correctCount} / ${result.total} · ${Math.round(result.ratio * 100)}%</p>
+          <p class="form-note">${t("quiz.passLine")} — 70%</p>
+          ${result.criticalFailures.length ? `<p class="field-error">${t("quiz.criticalFailed")}: ${result.criticalFailures.length}</p>` : ""}
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="${backHref}">${t("quiz.backModule")}</a>
+            ${practiceHref ? `<a class="btn btn-outline" href="${practiceHref}">${t("quiz.toPractice")}</a>` : ""}
+            ${!passed ? `<button class="btn btn-outline" id="retry-exam">${t("quiz.retry")}</button>` : ""}
+          </div>
+        </div>
+        <div class="card" style="margin-top:var(--rp-space-4);text-align:left;">
+          <h3>${t("quiz.reviewTitle")}</h3>
+          <ol class="quiz-review">
+            ${outcome.details.map((item) => `
+              <li class="quiz-review__item">
+                <p class="quiz-review__q"><span class="quiz-review__num ${item.correct ? "is-correct" : "is-wrong"}">${item.critical ? "!" : "•"}</span> <span>${esc(item.q)}</span></p>
+                ${!item.correct ? `<p class="form-note" style="margin-left:2rem;">${t("quiz.yourAnswer")}: ${esc(item.selectedOptionId)}</p>` : ""}
+                <p class="form-note" style="margin-left:2rem;">${t("quiz.rightAnswer")}: ${esc(item.correctOptionId)}</p>
+                <p class="form-note" style="margin-left:2rem;">${esc(item.explain || "")}</p>
+                ${item.sourceAnchor ? `<p class="form-note" style="margin-left:2rem;"><a href="${withBase(item.sourceAnchor)}">${t("quiz.source")}</a></p>` : ""}
+              </li>`).join("")}
+          </ol>
+        </div>`;
+      root.querySelector("#retry-exam")?.addEventListener("click", () => {
+        sessionStorage.removeItem(storageKey);
+        attempt = null;
+        answers = {};
+        finished = false;
+        submitting = false;
+        root.innerHTML = introHtml();
+        root.querySelector("#start-exam").addEventListener("click", start);
+      });
+    }
+
+    watchAuth(async (user) => {
+      if (!user) { root.innerHTML = accessWall("guest"); return; }
+      try {
+        const [profile, admin] = await Promise.all([getStudentProfile(user.uid), isAdmin(user.uid)]);
+        if (!admin && !profile?.paid && !profile?.fullAccess) {
+          root.innerHTML = accessWall("paid");
+          return;
+        }
+        if (!resolveTarget()) { root.innerHTML = `<p>${t("quiz.notFound")}</p>`; return; }
+        root.innerHTML = introHtml();
+        root.querySelector("#start-exam").addEventListener("click", start);
+      } catch (err) {
+        console.warn("quiz: init failed", err);
+        showLoadError(root);
+      }
     });
   </script>
 </body>

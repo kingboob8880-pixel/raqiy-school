@@ -4,8 +4,8 @@
 // через withBase() (см. base-path.js), а не относительные.
 import { withBase } from "./base-path.js?v=6";
 import { initSiteTheme } from "./theme.js?v=13";
-import { watchAuth, isAdmin, getAdminProfile, getStudentProfile } from "../../integration/auth.js?v=15";
-import { LANGS, getLang, setLang, t, applyTranslations } from "./i18n.js?v=42";
+import { watchAuth, isAdmin, isStaff, getAdminProfile, getStudentProfile } from "../../integration/auth.js?v=16";
+import { LANGS, getLang, setLang, t, applyTranslations } from "./i18n.js?v=45";
 import { initNotifications, stopNotifications } from "./notifications.js?v=11";
 
 export function renderHeader(zone = "learn") {
@@ -163,17 +163,18 @@ export function renderHeader(zone = "learn") {
     if (authBtn) authBtn.textContent = t("nav.dashboard");
 
     let admin = false;
-    try { admin = await isAdmin(user.uid); }
+    let staff = false;
+    try { admin = await isAdmin(user.uid); staff = admin || await isStaff(user.uid); }
     catch { /* нет связи — оставляем нейтральную подпись и без колокольчика */ return; }
 
     if (authBtn) {
-      if (admin) {
-        // Админа кнопка вела в кабинет УЧЕНИКА — он попадал не туда и видел
+      if (staff) {
+        // Staff and administrators belong in the review dashboard.
         // чужой по смыслу экран. Ведём в админский и подписываем по роли.
         let name = "";
         try { name = (await getAdminProfile(user.uid))?.name || ""; }
         catch { /* имя необязательно — хватит слова «Админ» */ }
-        authBtn.textContent = name || t("nav.admin");
+        authBtn.textContent = name || t(admin ? "nav.admin" : "nav.mentor");
         authBtn.href = withBase("/pages/dashboard/admin.html");
       } else {
         // У ученика имя есть в профиле — оно человеческое, в отличие от
@@ -188,7 +189,7 @@ export function renderHeader(zone = "learn") {
 
     if (!notifRoot) return;
     // Наставнику колокольчик не нужен: у него переписка не одна.
-    if (admin) { notifRoot.innerHTML = ""; return; }
+    if (staff) { notifRoot.innerHTML = ""; return; }
 
     initNotifications(notifRoot, user.uid);
   });

@@ -21,10 +21,11 @@
   <div id="site-footer"></div>
 
   <script type="module">
-    import { renderHeader, renderFooter, showLoadError } from "../js/layout.js?v=42";
-    import { MODULES, bookKey } from "../js/modules-data.js?v=54";
-    import { t, getLang, moduleTitle, lessonTitle, localLevel } from "../js/i18n.js?v=42";
-    import { watchAuth, getStudentProfile } from "../../integration/auth.js?v=15";
+    import { renderHeader, renderFooter, showLoadError } from "../js/layout.js?v=43";
+    import { MODULES, bookKey } from "../js/modules-data.js?v=57";
+    import { t, getLang, moduleTitle, lessonTitle, localLevel } from "../js/i18n.js?v=45";
+    import { watchAuth, getStudentProfile } from "../../integration/auth.js?v=16";
+    import { getAcademicProfile } from "../../integration/academic.js?v=3";
     import { withBase } from "../js/base-path.js?v=6";
 
     renderHeader("learn");
@@ -33,12 +34,20 @@
     document.title = `${t("tests.title")} — ${t("site.title")}`;
     document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t(el.dataset.t); });
 
+    function bookState(progress, doc) {
+      return progress?.bookPasses?.[bookKey(doc)];
+    }
+    function moduleState(progress, moduleId) {
+      return progress?.moduleExamPasses?.[moduleId];
+    }
+
     function statusBadge(state) {
       // ⚠️ Балл есть не всегда. Статус "in_progress" ставится при начале
       // модуля, а quizScore появляется только после сданного теста — и
       // ученик видел бейдж «✗ NaN%». Проверяем число, а не статус.
-      const pct = typeof state?.quizScore === "number" ? `${Math.round(state.quizScore * 100)}%` : "";
-      if (state?.status === "done") return `<span class="badge badge-passed">✓${pct ? " " + pct : ""}</span>`;
+      const score = state?.score ?? state?.quizScore;
+      const pct = typeof score === "number" ? `${Math.round(score * 100)}%` : "";
+      if (state?.passedAt != null || state?.status === "done") return `<span class="badge badge-passed">✓${pct ? " " + pct : ""}</span>`;
       if (state?.status === "in_progress") {
         return pct
           ? `<span class="badge badge-pending">✗ ${pct}</span>`
@@ -54,13 +63,13 @@
         m.lessons.forEach((l) => {
           if (!l.exam) return;
           total++;
-          const state = progress?.books?.[bookKey(l.doc)];
-          if (state?.status === "done") { passed++; scoreSum += state.quizScore; scoreCount++; }
+          const state = bookState(progress, l.doc);
+          if (state?.passedAt != null || state?.status === "done") { passed++; scoreSum += state.score ?? state.quizScore; scoreCount++; }
           else if (state?.status === "in_progress") { failed++; }
         });
         total++;
-        const state = progress?.[m.id];
-        if (state?.status === "done") { passed++; scoreSum += state.quizScore; scoreCount++; }
+        const state = moduleState(progress, m.id);
+        if (state?.passedAt != null || state?.status === "done") { passed++; scoreSum += state.score ?? state.quizScore; scoreCount++; }
         else if (state?.status === "in_progress") { failed++; }
       });
       const notStarted = total - passed - failed;
@@ -73,10 +82,10 @@
       m.lessons.forEach((l) => {
         if (!l.exam) return;
         total++;
-        if (progress?.books?.[bookKey(l.doc)]?.status === "done") passed++;
+        if (bookState(progress, l.doc)?.passedAt != null || bookState(progress, l.doc)?.status === "done") passed++;
       });
       total++; // итоговый тест модуля
-      if (progress?.[m.id]?.status === "done") passed++;
+      if (moduleState(progress, m.id)?.passedAt != null || moduleState(progress, m.id)?.status === "done") passed++;
       return { total, passed };
     }
 
@@ -155,15 +164,15 @@
         if (activeFilter !== "all" && progress) {
           const hasMatching = m.lessons.some((l) => {
             if (!l.exam) return false;
-            const st = progress?.books?.[bookKey(l.doc)];
-            if (activeFilter === "done") return st?.status === "done";
+            const st = bookState(progress, l.doc);
+            if (activeFilter === "done") return st?.passedAt != null || st?.status === "done";
             if (activeFilter === "failed") return st?.status === "in_progress";
             if (activeFilter === "pending") return !st?.status;
             return true;
           });
-          const moduleSt = progress?.[m.id];
+          const moduleSt = moduleState(progress, m.id);
           const moduleMatches =
-            activeFilter === "done" ? moduleSt?.status === "done" :
+            activeFilter === "done" ? (moduleSt?.passedAt != null || moduleSt?.status === "done") :
             activeFilter === "failed" ? moduleSt?.status === "in_progress" :
             activeFilter === "pending" ? !moduleSt?.status : true;
           if (!hasMatching && !moduleMatches) return "";
@@ -172,21 +181,21 @@
         const bookRows = m.lessons.filter((l) => {
           if (!l.exam) return false;
           if (!progress || activeFilter === "all") return true;
-          const st = progress?.books?.[bookKey(l.doc)];
-          if (activeFilter === "done") return st?.status === "done";
+          const st = bookState(progress, l.doc);
+          if (activeFilter === "done") return st?.passedAt != null || st?.status === "done";
           if (activeFilter === "failed") return st?.status === "in_progress";
           if (activeFilter === "pending") return !st?.status;
           return true;
         }).map((l) => `
           <li><a class="test-item" href="${withBase("/pages/quiz/index.html")}?exam=${encodeURIComponent(l.exam)}">
-            <span>${lessonTitle(l)}</span>${statusBadge(progress?.books?.[bookKey(l.doc)])}
+            <span>${lessonTitle(l)}</span>${statusBadge(bookState(progress, l.doc))}
           </a></li>`).join("");
 
         // Проверяем, показывать ли итоговый тест по фильтру
-        const moduleSt = progress?.[m.id];
+        const moduleSt = moduleState(progress, m.id);
         let showModuleTest = true;
         if (progress && activeFilter !== "all") {
-          if (activeFilter === "done") showModuleTest = moduleSt?.status === "done";
+          if (activeFilter === "done") showModuleTest = moduleSt?.passedAt != null || moduleSt?.status === "done";
           else if (activeFilter === "failed") showModuleTest = moduleSt?.status === "in_progress";
           else if (activeFilter === "pending") showModuleTest = !moduleSt?.status;
         }
@@ -216,7 +225,7 @@
             ${bookRows ? `<ul class="test-list">${bookRows}</ul>` : `<p class="form-note" style="margin-bottom: var(--rp-space-3);">${t("tests.noBookExams")}</p>`}
             ${showModuleTest ? `
             <a class="test-item test-item--module" href="${withBase("/pages/quiz/index.html")}?module=${m.id}">
-              <span>${t("tests.moduleTest")}</span>${statusBadge(progress?.[m.id])}
+              <span>${t("tests.moduleTest")}</span>${statusBadge(moduleState(progress, m.id))}
             </a>` : ""}
           </div>`;
       }).join("");
@@ -226,7 +235,9 @@
       if (!user) { render(null); return; }
       try {
         const profile = await getStudentProfile(user.uid);
-        render(profile?.progress);
+        let learning = { modules: {}, bookPasses: {}, moduleExamPasses: {}, assignmentPasses: {}, passport: {}, credentials: [] };
+        try { learning = await getAcademicProfile(user.uid); } catch (err) { console.warn("academic profile unavailable; gates fail closed", err); }
+        render(learning);
       } catch (err) {
         console.warn("tests: профиль не загрузился", err);
         showLoadError(document.getElementById("tests-root"));

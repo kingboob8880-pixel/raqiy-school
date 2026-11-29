@@ -1846,6 +1846,64 @@ export const ASSIGNMENTS = {
 
 };
 
+export const ACADEMIC_POLICY_VERSION = "academic-v1";
+
+export function assignmentAcademicMeta(assignment) {
+  return {
+    required: assignment.required ?? true,
+    evidenceType: assignment.evidenceType || "text",
+    mentorReview: assignment.mentorReview ?? false,
+    critical: assignment.critical === true,
+    skillKey: assignment.skillKey || assignment.id,
+    rootGroup: assignment.rootGroup || null,
+    policyVersion: ACADEMIC_POLICY_VERSION,
+  };
+}
+
+// Черновики практики для продвинутых модулей. Они НЕ входят в ASSIGNMENTS,
+// не открываются ученику и не учитываются сервером до отдельного утверждения
+// автором. Формулировки используют только уже изученные материалы.
+export const DRAFT_ASSIGNMENTS = {
+  "8": [
+    {
+      id: "draft-m8-program-10",
+      book: "/content/module-8/desyat-kriteriev.md",
+      title: "Сборка программы по 10 критериям",
+      description: "На обезличенном учебном случае составьте программу по всем десяти критериям из урока. Для каждого критерия укажите источник, намерение и последовательность; отдельно отметьте, какие данные отсутствуют.",
+      check: "Все десять критериев заполнены, источники названы, отсутствующие данные не выдуманы.",
+      type: "practice",
+      duration: "60 мин",
+      steps: [],
+      days: 0,
+      draft: true,
+      authorApproval: false,
+      mentorReview: true,
+      critical: true,
+      evidenceType: "structured_case",
+      skillKey: "program_10_criteria"
+    }
+  ],
+  "9": [
+    {
+      id: "draft-m9-special-state-simulation",
+      book: "/content/module-11/osobye-sostoyaniya.md",
+      title: "Симуляция особого состояния",
+      description: "Разберите учебную ситуацию из урока: определите границу безопасности, необходимые вопросы, момент остановки и вариант направления к врачу. Реальный сеанс не проводится.",
+      check: "Указаны красные флаги, граница остановки, вопросы и безопасный маршрут без обещания результата.",
+      type: "practice",
+      duration: "45 мин",
+      steps: [],
+      days: 0,
+      draft: true,
+      authorApproval: false,
+      mentorReview: true,
+      critical: true,
+      evidenceType: "simulation",
+      skillKey: "special_state_safety"
+    }
+  ]
+};
+
 // ---------------------------------------------------------------------------
 // Шаги упражнения (решение автора 2026-07-27).
 //

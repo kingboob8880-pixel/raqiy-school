@@ -1,3 +1,5 @@
+import { ASSIGNMENTS, assignmentAcademicMeta } from "./assignments-data.js?v=15";
+
 // Структурные данные навигации курса — НЕ религиозный контент (сам текст в content/).
 // Единый источник для оглавления модулей (дорожка-путь), детальных страниц модулей
 // и квизов. См. project.md §4 — порядок и статусы соответствуют финальным вердиктам §9а.
@@ -710,17 +712,27 @@ export function getModule(id) {
   return MODULES.find((m) => m.id === Number(id));
 }
 
-/** Открыт ли модуль ученику. Первый открыт всегда, модуль N — после
- * сданного теста модуля N−1.
- *
- * full — доступ, выданный автором вручную (поле fullAccess в профиле,
- * кнопка «Всё открыто» в кабинете админа, 2026-07-27). Снимает порядок
- * целиком: открыты все модули сразу. Параметр третий и необязательный,
- * чтобы старые вызовы с двумя аргументами работали как прежде. */
-export function isModuleUnlocked(moduleId, progress, full = false) {
-  if (full) return true;
+function isAcademicProfile(value) {
+  return !!value && typeof value.modules === "object" && typeof value.bookPasses === "object";
+}
+
+function moduleIsDone(moduleId, value) {
+  return isAcademicProfile(value) && value.modules?.[String(moduleId)]?.done === true;
+}
+
+function bookIsDone(lesson, value) {
+  return isAcademicProfile(value) && value.bookPasses?.[bookKey(lesson.doc)]?.passedAt != null;
+}
+
+export function requiredAssignmentsFor(module) {
+  return (ASSIGNMENTS[module.id] || []).filter((assignment) => assignmentAcademicMeta(assignment).required).map((assignment) => assignment.id);
+}
+
+/** A module opens only after server-verified completion of the previous one.
+ * Commercial fullAccess never substitutes for academic mastery. */
+export function isModuleUnlocked(moduleId, progress) {
   if (moduleId <= 1) return true;
-  return progress?.[moduleId - 1]?.status === "done";
+  return moduleIsDone(moduleId - 1, progress);
 }
 
 /** doc-путь ("/content/module-1/yakyn.md") -> плоский ключ, безопасный для
@@ -739,66 +751,65 @@ export function bookKey(docPath) {
 export function findNextLesson(progress) {
   for (const m of MODULES) {
     for (const lesson of m.lessons) {
-      const done = progress?.books?.[bookKey(lesson.doc)]?.status === "done";
-      if (!done) return { module: m, lesson };
+      if (!bookIsDone(lesson, progress)) return { module: m, lesson };
     }
-    const moduleDone = progress?.[m.id]?.status === "done";
-    if (!moduleDone) return { module: m, lesson: null };
+    if (isAcademicProfile(progress)) {
+      const gate = progress.modules?.[String(m.id)];
+      const missingAssignment = gate?.missingAssignments?.[0];
+      if (missingAssignment) return { module: m, lesson: null, assignmentId: missingAssignment };
+      if (!gate?.moduleExamPass) return { module: m, lesson: null };
+      if (!gate?.done) return { module: m, lesson: null };
+    } else {
+      return { module: m, lesson: null };
+    }
   }
   return null;
 }
 
-/** Доля прохождения одного модуля (0-100) + признак "в процессе" — для
- * секции "Сейчас в процессе" в кабинете ученика (kabinet-ux-improvements.md
- * §1.2.3). Модули без отдельных книг (lessons: []) считаются по статусу
- * итогового теста модуля: "in_progress" (провальная попытка) даёт 50%,
- * иначе 0/100. */
+/** Verified module completion for the student dashboard. Legacy progress is
+ * intentionally reported as 0% until re-attested through the academic service. */
 export function computeModuleProgress(m, progress) {
-  const moduleStatus = progress?.[m.id]?.status;
-  if (moduleStatus === "done") return { percent: 100, inProgress: false };
-  if (!m.lessons.length) {
-    return { percent: moduleStatus === "in_progress" ? 50 : 0, inProgress: moduleStatus === "in_progress" };
+  if (isAcademicProfile(progress)) {
+    const gate = progress.modules?.[String(m.id)] || {};
+    if (gate.done) return { percent: 100, inProgress: false };
+    const doneLessons = m.lessons.filter((lesson) => bookIsDone(lesson, progress)).length;
+    const requiredCount = requiredAssignmentsFor(m).length;
+    const totalAssignments = Array.isArray(gate.missingAssignments) ? gate.missingAssignments.length : 0;
+    const acceptedAssignments = Math.max(0, requiredCount - totalAssignments);
+    const total = m.lessons.length + requiredCount + 1;
+    const completed = doneLessons + acceptedAssignments + (gate.moduleExamPass ? 1 : 0);
+    const percent = total ? Math.round((completed / total) * 100) : 0;
+    return { percent, inProgress: completed > 0 };
   }
-  const doneLessons = m.lessons.filter((l) => progress?.books?.[bookKey(l.doc)]?.status === "done").length;
-  const percent = Math.round((doneLessons / m.lessons.length) * 100);
-  const inProgress = (doneLessons > 0 && doneLessons < m.lessons.length) || moduleStatus === "in_progress";
-  return { percent, inProgress };
+  return { percent: 0, inProgress: false };
 }
 
 export const QUIZ_PASS_THRESHOLD = 0.7;
 
-/** Бейджи за завершённый уровень (Начальный/Средний/Продвинутый) — считаются
- * из уже имеющегося прогресса по модулям, без новой схемы Firestore
- * (project.md, решение 2026-07-18, план улучшения курса). */
+/** Level badges count only server-verified module gates. */
 export function computeLevelBadges(progress) {
   const levels = [...new Set(MODULES.map((m) => m.level))];
   return levels.map((level) => {
     const modules = MODULES.filter((m) => m.level === level);
-    const doneCount = modules.filter((m) => progress?.[m.id]?.status === "done").length;
+    const doneCount = modules.filter((m) => moduleIsDone(m.id, progress)).length;
     return { level, doneCount, total: modules.length, complete: doneCount === modules.length };
   });
 }
 
-/** Система достижений — вычисляются из имеющегося прогресса без новых полей
- * в Firestore. Каждое достижение: { id, icon, title, description, earned,
- * progress (текущее), goal (целевое) }. progress/goal дают числовую шкалу
- * для прогресс-бара у незаработанных достижений. */
+/** Achievements use verified academic evidence; activity streaks may still use
+ * the non-authoritative activityDates display mirror. */
 export function computeAchievements(progress, activityDates) {
   const modules = MODULES;
-  const doneModules = modules.filter((m) => progress?.[m.id]?.status === "done").length;
+  const doneModules = modules.filter((m) => moduleIsDone(m.id, progress)).length;
 
   // Количество сданных книжных экзаменов
-  const books = progress?.books || {};
-  const doneBooks = Object.values(books).filter((b) => b?.status === "done").length;
+  const doneBooks = isAcademicProfile(progress) ? Object.keys(progress.bookPasses || {}).length : 0;
 
-  // Все баллы тестов (модулей + книг)
-  const moduleScores = Object.entries(progress || {})
-    .filter(([k, v]) => k !== "activityDates" && k !== "books" && typeof v === "object" && v?.quizScore != null)
-    .map(([, v]) => v.quizScore);
-  const bookScores = Object.values(books)
-    .filter((b) => b?.quizScore != null)
-    .map((b) => b.quizScore);
-  const allScores = [...moduleScores, ...bookScores];
+  // Only server-scored evidence can earn score-based achievements.
+  const allScores = isAcademicProfile(progress) ? [
+    ...Object.values(progress.bookPasses || {}).map((item) => item.score),
+    ...Object.values(progress.moduleExamPasses || {}).map((item) => item.score),
+  ].filter((score) => typeof score === "number") : [];
   const allAbove90 = allScores.length > 0 && allScores.every((s) => s >= 0.9);
 
   // Стрик

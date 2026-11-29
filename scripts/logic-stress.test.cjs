@@ -81,10 +81,12 @@ test("progressShowsGraduation: все 12 done — выпуск; не все done
     " done без статуса не считается сданным");
 });
 
-test("в functions/index.js выпуск считается только через helper (без ручных .every)", () => {
+test("legacy graduation is feed-only and cannot grant certificates", () => {
   const source = read("functions/index.js");
-  assert.match(source, /const allDone = progressShowsGraduation\(pA\);/,
-    "onStudentChanged должен брать allDone из helper");
+  assert.doesNotMatch(source, /const allDone = progressShowsGraduation\(pA\);/,
+    "legacy progress must not drive credential issuance");
+  assert.doesNotMatch(source, /certificateGranted:\s*true/,
+    "legacy certificate flag must not be written by the bot");
   assert.match(source, /if \(progressShowsGraduation\(pA\) && !progressShowsGraduation\(pB\)\) \{/,
     "buildFeedEntries должен сравнивать выпуск через helper");
   // Защита от отката: нигде больше «все done» не считается инлайновым Object.entries(...).every(...)
@@ -142,9 +144,10 @@ test("missingFields/supervisionPassed: чистые функции формы", 
   const filled = {};
   for (const f of CASE_FIELDS) filled[f.key] = "х".repeat(f.min + 5);
   assert.equal(missingFields(filled).length, 0, "все поля заполнены — отправлять можно");
-  // Допуск по числу принятых случаев.
-  assert.equal(supervisionPassed({ supervision: { accepted: 2 } }), false);
-  assert.equal(supervisionPassed({ supervision: { accepted: 3 } }), true);
+  // Допуск определяется только закрытой ступенью 4 authoritative профиля.
+  assert.equal(supervisionPassed({ passport: { 4: { done: false } } }), false);
+  assert.equal(supervisionPassed({ passport: { 4: { done: true } } }), true);
+  assert.equal(supervisionPassed({ supervision: { accepted: 3 } }), false);
   assert.equal(supervisionPassed({}), false);
 });
 
