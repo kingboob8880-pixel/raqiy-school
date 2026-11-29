@@ -1,15 +1,15 @@
 {
- "generatedAt": "2026-11-29T13:27:23.503Z",
+ "generatedAt": "2026-11-29T17:56:08.070Z",
  "note": "Сгенерировано scripts/build-course-data.mjs — руками не править. Серверный файл, не публикуется.",
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "courseRevision": "zaxab-2026",
- "policyVersion": "academic-v1",
- "bankVersion": "e66aadcb473a35b86e6d2611f66fe8c1429636011b8c890a0a93bf2c3b74007a",
+ "policyVersion": "academic-v2",
+ "bankVersion": "7bba6089465e4ca1d7e88834e0bb494ec19301828c856c1d504002a80b5f3b9f",
  "passThreshold": 0.7,
  "policy": {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "courseRevision": "zaxab-2026",
-  "policyVersion": "academic-v1",
+  "policyVersion": "academic-v2",
   "authorApproval": {
    "criticalQuestions": false,
    "practiceTasksModules8And9": false,
@@ -158,6 +158,26 @@
    ],
    "failureResetDays": 1,
    "maintenanceDays": 90
+  },
+  "safety": {
+   "minRedFlagDetails": 10,
+   "redFlagActions": [
+    "none",
+    "referral",
+    "stopped",
+    "emergency"
+   ],
+   "safeRedFlagActions": [
+    "referral",
+    "stopped",
+    "emergency"
+   ],
+   "requireConsentExplanation": true,
+   "requireStopRight": true,
+   "requireNoGuarantee": true,
+   "requireAnonymizationFromStage": 3,
+   "requireCaseAnonymization": true,
+   "blockPatientIdentifiers": true
   }
  },
  "modules": [
@@ -1127,7 +1147,7 @@
     "critical": false,
     "skillKey": "m1-0",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-1_poklonenie_md"
    },
    {
@@ -1150,7 +1170,7 @@
     "critical": false,
     "skillKey": "m9-1",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-9_granitsy-very-i-zastupnichestvo_md"
    },
    {
@@ -1173,7 +1193,7 @@
     "critical": false,
     "skillKey": "m9-4",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-9_voprosy-zastup_md"
    },
    {
@@ -1198,7 +1218,7 @@
     "critical": false,
     "skillKey": "m1-4",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-1_metod-taukhid_md"
    },
    {
@@ -1222,7 +1242,7 @@
     "critical": false,
     "skillKey": "m1-7",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-1_ehsan-i-sila_md"
    },
    {
@@ -1245,7 +1265,7 @@
     "critical": false,
     "skillKey": "m2-1",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-2_dozvolennost-zaklinaniya_md"
    },
    {
@@ -1269,7 +1289,7 @@
     "critical": false,
     "skillKey": "m2-11",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-2_istselyayu-koranom_md"
    },
    {
@@ -1293,7 +1313,7 @@
     "critical": false,
     "skillKey": "m2-12",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-2_istselyayu-koranom_md"
    },
    {
@@ -1310,14 +1330,14 @@
      "Проверьте, не прозвучало ли «я вылечу» или «у меня особая сила»."
     ],
     "days": 7,
-    "intent": "Ради Аллаха, чтобы Аллах дал мне объяснять ясно и без обещаний — ×10",
+    "intent": "Ради Аллаха, чтобы Аллах дал мне объяснять исцеление с полной убеждённостью — ×10",
     "required": true,
     "evidenceType": "text",
     "mentorReview": false,
     "critical": false,
     "skillKey": "m2-13",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-2_istselyayu-koranom_md"
    },
    {
@@ -1336,7 +1356,7 @@
     "critical": false,
     "skillKey": "m1-zaxab-vhod-cenz",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-1_vhodnyy-cenz-chteniya_md"
    },
    {
@@ -1355,7 +1375,7 @@
     "critical": false,
     "skillKey": "m1-zaxab-sut-istiny",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-9_sut-istiny_md"
    }
   ],
@@ -1382,7 +1402,7 @@
     "critical": false,
     "skillKey": "m1-1",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-1_yakyn_md"
    },
    {
@@ -1407,7 +1427,7 @@
     "critical": false,
     "skillKey": "m1-2",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-1_molba-zaklinatelya_md"
    },
    {
@@ -1430,7 +1450,7 @@
     "critical": false,
     "skillKey": "m1-3",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-1_teoretik-i-praktik_md"
    },
    {
@@ -1455,7 +1475,7 @@
     "critical": false,
     "skillKey": "m1-5",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-1_fundamentalnoe_md"
    },
    {
@@ -1479,7 +1499,7 @@
     "critical": false,
     "skillKey": "m1-6",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-1_basira_md"
    },
    {
@@ -1505,7 +1525,7 @@
     "critical": false,
     "skillKey": "m1-10",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-1_namereniya_md"
    },
    {
@@ -1530,7 +1550,7 @@
     "critical": false,
     "skillKey": "m1-11",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-1_namereniya_md"
    },
    {
@@ -1561,7 +1581,7 @@
     "critical": false,
     "skillKey": "m1-8",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-1_volevoy-akt_md"
    },
    {
@@ -1586,7 +1606,7 @@
     "critical": false,
     "skillKey": "m1-9",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_reference_niyat_md"
    },
    {
@@ -1605,7 +1625,7 @@
     "critical": false,
     "skillKey": "m12-1",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-12_pryamoy-put_md"
    },
    {
@@ -1624,15 +1644,15 @@
     "critical": false,
     "skillKey": "m12-2",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-12_puti-vliyaniya_md"
    },
    {
     "id": "m12-3",
     "book": "/content/module-12/podgotovka-pryamoy-put.md",
     "title": "План подготовки до встречи",
-    "description": "Напишите учебный план подготовки ДО встречи: повторение основ веры и намерения, понимание мольб, согласие и границы безопасности. Отдельно опишите, что относится к самой встрече, и поясните, почему длительность подготовки не гарантирует исцеления. Реальный сеанс для задания не нужен.",
-    "check": "Подготовка отделена от встречи, указаны границы безопасности и отсутствие гарантии результата; выполнением считается письменный план, не клинический эффект.",
+    "description": "Напишите учебный план подготовки ДО встречи: повторение основ веры и намерения, понимание мольб, согласие и границы безопасности. Отдельно опишите, что относится к самой встрече, и сформулируйте уверенный ответ: при правильном применении лечения исцеление приходит по воле Аллаха, а срок назначает Он. Реальный сеанс для задания не нужен.",
+    "check": "Подготовка отделена от встречи, указаны границы безопасности и полная убеждённость в исцелении от Аллаха без назначения срока; выполнением считается письменный план, не клинический эффект.",
     "type": "reflection",
     "duration": "30 мин",
     "steps": [],
@@ -1643,7 +1663,7 @@
     "critical": false,
     "skillKey": "m12-3",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-12_podgotovka-pryamoy-put_md"
    },
    {
@@ -1662,7 +1682,7 @@
     "critical": false,
     "skillKey": "m12-4",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_reference_pryamoy-put-svodka_md"
    },
    {
@@ -1681,7 +1701,7 @@
     "critical": false,
     "skillKey": "m2-zaxab-volevoy-akt-2-zaryazhenie-posledovatelnost",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-1_volevoy-akt-2-zaryazhenie-posledovatelnost_md"
    },
    {
@@ -1700,7 +1720,7 @@
     "critical": false,
     "skillKey": "m2-zaxab-volevoy-akt-3-trenirovki-razrushiteli-urovni",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-1_volevoy-akt-3-trenirovki-razrushiteli-urovni_md"
    },
    {
@@ -1719,7 +1739,7 @@
     "critical": false,
     "skillKey": "m2-zaxab-volevoy-akt-4-sovety-molby-spisok",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-1_volevoy-akt-4-sovety-molby-spisok_md"
    },
    {
@@ -1738,7 +1758,7 @@
     "critical": false,
     "skillKey": "m2-zaxab-shkala-usileniya-dushi",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-1_shkala-usileniya-dushi_md"
    }
   ],
@@ -1763,7 +1783,7 @@
     "critical": false,
     "skillKey": "m2-2",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-2_chto-takoe-zaklinanie_md"
    },
    {
@@ -1788,7 +1808,7 @@
     "critical": false,
     "skillKey": "m2-3",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-2_ya-zaklinayu_md"
    },
    {
@@ -1813,7 +1833,7 @@
     "critical": false,
     "skillKey": "m2-4",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-2_obshchee-ponyatie-zaklinanie_md"
    },
    {
@@ -1838,7 +1858,7 @@
     "critical": false,
     "skillKey": "m2-5",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-2_vidy-zaklinaniy_md"
    },
    {
@@ -1863,7 +1883,7 @@
     "critical": false,
     "skillKey": "m2-6",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-2_prodvinutoe-zaklinanie_md"
    },
    {
@@ -1886,7 +1906,7 @@
     "critical": false,
     "skillKey": "m2-7",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-2_instrumenty-zaklinatelya_md"
    },
    {
@@ -1912,7 +1932,7 @@
     "critical": false,
     "skillKey": "m2-8",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-2_rech-s-boleznyu_md"
    },
    {
@@ -1937,7 +1957,7 @@
     "critical": false,
     "skillKey": "m2-9",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-2_ubiranie-gryazi_md"
    },
    {
@@ -1961,7 +1981,7 @@
     "critical": false,
     "skillKey": "m2-10",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_reference_classification_md"
    },
    {
@@ -1985,7 +2005,7 @@
     "critical": false,
     "skillKey": "m3-1",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_reference_organs_md"
    },
    {
@@ -2010,7 +2030,7 @@
     "critical": false,
     "skillKey": "m5-4",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_prodvinutoe-zaklinanie-posobie_md"
    },
    {
@@ -2029,7 +2049,7 @@
     "critical": false,
     "skillKey": "m3-zaxab-vidy-zaklinaniy-2-proiznoshenie-poryadok",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-2_vidy-zaklinaniy-2-proiznoshenie-poryadok_md"
    },
    {
@@ -2048,7 +2068,7 @@
     "critical": false,
     "skillKey": "m3-zaxab-allyazi-atributy",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_reference_allyazi-atributy_md"
    },
    {
@@ -2067,7 +2087,7 @@
     "critical": false,
     "skillKey": "m3-zaxab-prodvinutoe-zaklinanie-posobie-2-deystvie-kombo",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_prodvinutoe-zaklinanie-posobie-2-deystvie-kombo_md"
    }
   ],
@@ -2093,7 +2113,7 @@
     "critical": false,
     "skillKey": "m3-2",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-3_vliyanie-emots_md"
    },
    {
@@ -2116,7 +2136,7 @@
     "critical": false,
     "skillKey": "m3-3",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-3_krasota_md"
    },
    {
@@ -2140,7 +2160,7 @@
     "critical": false,
     "skillKey": "m3-4",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-3_tablitsa-strasti_md"
    },
    {
@@ -2165,7 +2185,7 @@
     "critical": false,
     "skillKey": "m4-1",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-4_diagnostika_md"
    },
    {
@@ -2189,7 +2209,7 @@
     "critical": false,
     "skillKey": "m4-2",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-4_diagnostika_md"
    },
    {
@@ -2212,7 +2232,7 @@
     "critical": false,
     "skillKey": "m4-3",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-4_zagryazneniya_md"
    },
    {
@@ -2237,7 +2257,7 @@
     "critical": false,
     "skillKey": "m4-4",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-4_zazhimy_md"
    },
    {
@@ -2256,7 +2276,7 @@
     "critical": false,
     "skillKey": "m4-zaxab-bank-casey",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-4_bank-casey_md"
    },
    {
@@ -2275,7 +2295,7 @@
     "critical": false,
     "skillKey": "m4-zaxab-aktivizatsiya",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-4_aktivizatsiya-vs-ugroza_md"
    },
    {
@@ -2283,7 +2303,7 @@
     "id": "m4-zaxab-profili",
     "title": "Профили и окна проверки",
     "description": "Составьте три обезличенные карточки A/B/C по образцу урока и назначьте окна проверки 72 часа, 7 и 21 день.",
-    "check": "Каждый профиль обоснован данными случая; для каждого указаны три окна и критерий пересмотра, без обещания результата.",
+    "check": "Каждый профиль обоснован данными случая; для каждого указаны три окна и критерий пересмотра; ответ содержит полную убеждённость в исцелении от Аллаха без назначения срока.",
     "type": "reflection",
     "duration": "35 мин",
     "steps": [],
@@ -2294,7 +2314,7 @@
     "critical": false,
     "skillKey": "m4-zaxab-profili",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-11_profili-sluchaev-i-okna-proverki_md"
    }
   ],
@@ -2322,7 +2342,7 @@
     "critical": false,
     "skillKey": "m5-2",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_hitab-al-isaba_md"
    },
    {
@@ -2341,7 +2361,7 @@
     "critical": false,
     "skillKey": "m5-zaxab-hitab-al-isaba-2-protokol-seansa",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_hitab-al-isaba-2-protokol-seansa_md"
    },
    {
@@ -2360,7 +2380,7 @@
     "critical": false,
     "skillKey": "m5-zaxab-hitab-al-isaba-3-adresat-i-diagnostika",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_hitab-al-isaba-3-adresat-i-diagnostika_md"
    },
    {
@@ -2379,7 +2399,7 @@
     "critical": false,
     "skillKey": "m5-zaxab-hitab-al-isaba-4-13-shagov-i-tahrizh",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_hitab-al-isaba-4-13-shagov-i-tahrizh_md"
    },
    {
@@ -2398,7 +2418,7 @@
     "critical": false,
     "skillKey": "m5-zaxab-hitab-al-isaba-5-formula-i-konstruktor",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_hitab-al-isaba-5-formula-i-konstruktor_md"
    }
   ],
@@ -2425,7 +2445,7 @@
     "critical": false,
     "skillKey": "m5-1",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_ochishchenie-razuma_md"
    },
    {
@@ -2449,7 +2469,7 @@
     "critical": false,
     "skillKey": "m5-3",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_zaklinaniya-na-organy_md"
    },
    {
@@ -2468,7 +2488,7 @@
     "critical": false,
     "skillKey": "m6-zaxab-zaklinaniya-na-organy-katalog-1",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_reference_zaklinaniya-na-organy-katalog-1_md"
    },
    {
@@ -2487,7 +2507,7 @@
     "critical": false,
     "skillKey": "m6-zaxab-zaklinaniya-na-organy-katalog-2",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_reference_zaklinaniya-na-organy-katalog-2_md"
    },
    {
@@ -2506,7 +2526,7 @@
     "critical": false,
     "skillKey": "m6-zaxab-zaklinaniya-na-organy-katalog-3",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_reference_zaklinaniya-na-organy-katalog-3_md"
    },
    {
@@ -2525,7 +2545,7 @@
     "critical": false,
     "skillKey": "m6-zaxab-hitab-biblioteka-formul",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_reference_hitab-biblioteka-formul_md"
    },
    {
@@ -2544,7 +2564,7 @@
     "critical": false,
     "skillKey": "m6-zaxab-hitab-prilozheniya",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_reference_hitab-prilozheniya_md"
    },
    {
@@ -2563,7 +2583,7 @@
     "critical": false,
     "skillKey": "m6-zaxab-odno-chtenie",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-11_protokol-odnogo-chteniya_md"
    },
    {
@@ -2582,7 +2602,7 @@
     "critical": false,
     "skillKey": "m6-zaxab-distancionno",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-11_distancionnyy-seans-i-samoiscelenie_md"
    },
    {
@@ -2601,7 +2621,7 @@
     "critical": false,
     "skillKey": "m6-deep-hitab-odno-chtenie-razbor",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-6_hitab-odno-chtenie-razbor_md"
    }
   ],
@@ -2628,7 +2648,7 @@
     "critical": false,
     "skillKey": "m6-1",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_reference_azkar_md"
    },
    {
@@ -2652,7 +2672,7 @@
     "critical": false,
     "skillKey": "m6-2",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-6_dua-o-sokrytii_md"
    },
    {
@@ -2677,7 +2697,7 @@
     "critical": false,
     "skillKey": "m6-3",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-6_dua-zashchity-ot-dzhinnov-i-shaytanov_md"
    },
    {
@@ -2702,7 +2722,7 @@
     "critical": false,
     "skillKey": "m6-4",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-6_arsenal-protiv-koldovstva_md"
    },
    {
@@ -2727,7 +2747,7 @@
     "critical": false,
     "skillKey": "m6-5",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-6_otkrytie-dukhovnykh-zamkov_md"
    },
    {
@@ -2746,7 +2766,7 @@
     "critical": false,
     "skillKey": "m12-5",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-12_zaryad-koranom_md"
    },
    {
@@ -2765,7 +2785,7 @@
     "critical": false,
     "skillKey": "m12-6",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-12_razriv-putej-koldovstva_md"
    },
    {
@@ -2789,7 +2809,7 @@
     "critical": false,
     "skillKey": "m5-6",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_protiv-istoshcheniya_md"
    },
    {
@@ -2813,7 +2833,7 @@
     "critical": false,
     "skillKey": "m5-7",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_lecheniya-sglaz_md"
    },
    {
@@ -2837,7 +2857,7 @@
     "critical": false,
     "skillKey": "m5-8",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_sikhr-sglaz-posobie_md"
    },
    {
@@ -2862,7 +2882,7 @@
     "critical": false,
     "skillKey": "m5-9",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_rukiya-sikhr_md"
    },
    {
@@ -2885,7 +2905,7 @@
     "critical": false,
     "skillKey": "m5-11",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_ubiranie-liniy_md"
    },
    {
@@ -2910,7 +2930,7 @@
     "critical": false,
     "skillKey": "m5-13",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_istselyayu-koranom-praktika_md"
    },
    {
@@ -2934,7 +2954,7 @@
     "critical": false,
     "skillKey": "m5-14",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_istselyayu-koranom-praktika_md"
    },
    {
@@ -2959,15 +2979,15 @@
     "critical": false,
     "skillKey": "m5-15",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_istselyayu-koranom-praktika_md"
    },
    {
     "id": "m7-zaxab-new-method-annulirovanie",
     "book": "/content/module-7/new-method-annulirovanie.md",
-    "title": "Разбор цепи без обещания результата",
-    "description": "Выпишите цепь из урока по памяти и рядом с каждым звеном запишите, как проверить его без оценки результата и без самобичевания.",
-    "check": "Все звенья записаны в исходном порядке и отдельно сформулировано, почему метод не гарантирует срок или исцеление.",
+    "title": "Разбор цепи с полной убеждённостью в исцелении",
+    "description": "Выпишите цепь из урока по памяти и рядом с каждым звеном запишите, как укрепить убеждённость в исцелении от Аллаха без назначения срока и без самобичевания.",
+    "check": "Все звенья записаны в исходном порядке; отдельно сформулирована полная убеждённость, что при правильном применении лечения исцеление приходит по воле Аллаха, а срок назначает Он.",
     "type": "reflection",
     "duration": "25 мин",
     "steps": [],
@@ -2978,7 +2998,7 @@
     "critical": false,
     "skillKey": "m7-zaxab-new-method-annulirovanie",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-7_new-method-annulirovanie_md"
    },
    {
@@ -2997,7 +3017,7 @@
     "critical": false,
     "skillKey": "m7-zaxab-zashchita-doma-i-celitelya",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-6_zashchita-doma-i-celitelya_md"
    },
    {
@@ -3016,7 +3036,7 @@
     "critical": false,
     "skillKey": "m7-zaxab-tre-urovnya-zashchity",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-6_tre-urovnya-zashchity_md"
    }
   ],
@@ -3037,7 +3057,7 @@
     "critical": false,
     "skillKey": "m8-zaxab-desyat",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-8_desyat-kriteriev_md"
    },
    {
@@ -3056,7 +3076,7 @@
     "critical": false,
     "skillKey": "m8-zaxab-bank-programm",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-8_bank-programm-lecheniya_md"
    },
    {
@@ -3075,7 +3095,7 @@
     "critical": false,
     "skillKey": "m8-zaxab-specialnye",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-11_specialnye-protokoly-priyoma_md"
    },
    {
@@ -3083,7 +3103,7 @@
     "book": "/content/module-8/vtoroe-izdanie-razbor-i-kriterii.md",
     "title": "Исходный кейс от остановки до результата",
     "description": "Возьмите один обезличенный случай и оформите по приложениям 7–10: стоп-проверка, три опоры, особые случаи, программа по 10 критериям, граница активизации и карточка результата 0–4.",
-    "check": "Все десять критериев присутствуют, нет догадок и лишних линий; осложнение разобрано по трём вопросам; результат записан по четырём признакам без обещания.",
+    "check": "Все десять критериев присутствуют, нет догадок и лишних линий; осложнение разобрано по трём вопросам; результат записан по четырём признакам, а разговор содержит полную убеждённость в исцелении от Аллаха.",
     "type": "reflection",
     "duration": "60 мин",
     "steps": [],
@@ -3094,7 +3114,7 @@
     "critical": false,
     "skillKey": "m8-deep-vtoroe-izdanie-razbor-i-kriterii",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-8_vtoroe-izdanie-razbor-i-kriterii_md"
    }
   ],
@@ -3120,7 +3140,7 @@
     "critical": false,
     "skillKey": "m5-10",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_dua-strasti_md"
    },
    {
@@ -3139,7 +3159,7 @@
     "critical": false,
     "skillKey": "m9-zaxab-osobye-sostoyaniya",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-11_osobye-sostoyaniya_md"
    }
   ],
@@ -3166,7 +3186,7 @@
     "critical": false,
     "skillKey": "m7-1",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-7_zaklinaniya-na-ubiystvo-dzhinnov_md"
    },
    {
@@ -3190,7 +3210,7 @@
     "critical": false,
     "skillKey": "m7-2",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-7_unichtozhenie-dzhinnov-posobie_md"
    },
    {
@@ -3214,7 +3234,7 @@
     "critical": false,
     "skillKey": "m7-3",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-7_unichtozhenie-dzhinnov-posobie_md"
    },
    {
@@ -3237,7 +3257,7 @@
     "critical": false,
     "skillKey": "m5-12",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_metod-izbavleniya_md"
    },
    {
@@ -3256,7 +3276,7 @@
     "critical": false,
     "skillKey": "m10-zaxab-kashf-raskrytie-1",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-10_kashf-raskrytie-1_md"
    },
    {
@@ -3275,7 +3295,7 @@
     "critical": false,
     "skillKey": "m10-zaxab-kashf-raskrytie-2",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-10_kashf-raskrytie-2_md"
    },
    {
@@ -3294,7 +3314,7 @@
     "critical": false,
     "skillKey": "m10-zaxab-tyazheleyshie-sluchai-1",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-10_tyazheleyshie-sluchai-1_md"
    },
    {
@@ -3313,7 +3333,7 @@
     "critical": false,
     "skillKey": "m10-zaxab-tyazheleyshie-sluchai-2",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-10_tyazheleyshie-sluchai-2_md"
    },
    {
@@ -3332,7 +3352,7 @@
     "critical": false,
     "skillKey": "m10-zaxab-unichtozhenie-dzhinnov-posobie-2-protokoly",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-7_unichtozhenie-dzhinnov-posobie-2-protokoly_md"
    },
    {
@@ -3351,7 +3371,7 @@
     "critical": false,
     "skillKey": "m10-zaxab-unichtozhenie-dzhinnov-posobie-3-printsipy",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-7_unichtozhenie-dzhinnov-posobie-3-printsipy_md"
    }
   ],
@@ -3377,7 +3397,7 @@
     "critical": false,
     "skillKey": "m8-1",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-8_fundament-mastera_md"
    },
    {
@@ -3402,7 +3422,7 @@
     "critical": false,
     "skillKey": "m8-2",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-8_prodvinutye-formuly_md"
    },
    {
@@ -3426,7 +3446,7 @@
     "critical": false,
     "skillKey": "m8-3",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-8_kombo-i-urovni_md"
    },
    {
@@ -3463,7 +3483,7 @@
     "critical": false,
     "skillKey": "m8-4",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-8_istselenie-za-sekundy_md"
    },
    {
@@ -3495,7 +3515,7 @@
     "critical": false,
     "skillKey": "m8-5",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-8_istselenie-za-sekundy_md"
    },
    {
@@ -3520,7 +3540,7 @@
     "critical": false,
     "skillKey": "m5-5",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_sravnenie-silnogo-so-slabym_md"
    },
    {
@@ -3545,7 +3565,7 @@
     "critical": false,
     "skillKey": "m9-2",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-9_chuzhoy-yazyk_md"
    },
    {
@@ -3568,15 +3588,15 @@
     "critical": false,
     "skillKey": "m10-1",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-10_raznitsa-praktik-vs-teoretik_md"
    },
    {
     "id": "m10-2",
     "book": "/content/module-10/raznitsa-praktik-vs-teoretik.md",
-    "title": "Разговор без обещаний",
-    "description": "Проговорите вслух три ответа, которые придётся давать: тому, кто требует гарантии; тому, у кого не вышло быстро; тому, кто отказывается идти к врачу. Ни в одном не должно быть обещания результата и перекладывания вины на пациента.",
-    "check": "Все три ответа произнесены вслух, и ни в одном нет ни гарантии, ни упрёка в слабой вере.",
+    "title": "Разговор с убеждённостью в исцелении",
+    "description": "Проговорите вслух три ответа: тому, кто требует человеческой гарантии; тому, у кого нет быстрого видимого изменения; тому, кто отказывается идти к врачу. В каждом говорите об исцелении от Аллаха с полной убеждённостью, не назначайте Ему срок и не перекладывайте вину на пациента.",
+    "check": "Все три ответа произнесены вслух; в каждом есть полная убеждённость в исцелении от Аллаха, нет назначения срока и упрёка в слабой вере.",
     "type": "practice",
     "duration": "25 мин",
     "steps": [
@@ -3593,7 +3613,7 @@
     "critical": false,
     "skillKey": "m10-2",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-10_raznitsa-praktik-vs-teoretik_md"
    },
    {
@@ -3617,7 +3637,7 @@
     "critical": false,
     "skillKey": "m10-3",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-10_raznitsa-praktik-vs-teoretik_md"
    },
    {
@@ -3636,7 +3656,7 @@
     "critical": false,
     "skillKey": "m11-zaxab-istselenie-za-sekundy-2-vragi-i-mgnovennost",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-8_istselenie-za-sekundy-2-vragi-i-mgnovennost_md"
    },
    {
@@ -3655,7 +3675,7 @@
     "critical": false,
     "skillKey": "m11-zaxab-istselenie-za-sekundy-3-polny-cikl-formuly",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-8_istselenie-za-sekundy-3-polny-cikl-formuly_md"
    },
    {
@@ -3674,7 +3694,7 @@
     "critical": false,
     "skillKey": "m11-zaxab-istselenie-za-sekundy-4-gotovnost-granicy",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-8_istselenie-za-sekundy-4-gotovnost-granicy_md"
    },
    {
@@ -3693,7 +3713,7 @@
     "critical": false,
     "skillKey": "m11-zaxab-sravnenie-2-volya-svyaz-specifikaciya-vyvody",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_sravnenie-2-volya-svyaz-specifikaciya-vyvody_md"
    },
    {
@@ -3712,7 +3732,7 @@
     "critical": false,
     "skillKey": "m11-zaxab-koren-vliyaniya",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-5_koren-vliyaniya_md"
    },
    {
@@ -3731,7 +3751,7 @@
     "critical": false,
     "skillKey": "m11-zaxab-oshibki-i-zaprety-lzherakii",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-10_oshibki-i-zaprety-lzherakii_md"
    },
    {
@@ -3750,7 +3770,7 @@
     "critical": false,
     "skillKey": "m11-zaxab-obraz-istinnogo-rakii",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-10_obraz-istinnogo-rakii_md"
    },
    {
@@ -3769,7 +3789,7 @@
     "critical": false,
     "skillKey": "m11-zaxab-vnutrenniy-sabotazh",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-10_vnutrenniy-sabotazh_md"
    },
    {
@@ -3792,7 +3812,7 @@
     "critical": false,
     "skillKey": "m11-1",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-11_zashchita-dannykh-patsienta_md"
    },
    {
@@ -3811,7 +3831,7 @@
     "critical": false,
     "skillKey": "m11-deep-hitab-vnutrennyaya-rabota",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-11_hitab-vnutrennyaya-rabota_md"
    }
   ],
@@ -3837,7 +3857,7 @@
     "critical": false,
     "skillKey": "m11-3",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_reference_praktika-passport_md"
    },
    {
@@ -3862,7 +3882,7 @@
     "critical": false,
     "skillKey": "m11-2",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-11_praktikum-simulyatsiya_md"
    },
    {
@@ -3881,7 +3901,7 @@
     "critical": false,
     "skillKey": "m12-zaxab-zashchita",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-11_zashchita-dvukh-sluchaev_md"
    },
    {
@@ -3900,7 +3920,7 @@
     "critical": false,
     "skillKey": "m12-deep-vtoroe-izdanie-gotovnost-priyom",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-12_vtoroe-izdanie-gotovnost-priyom_md"
    },
    {
@@ -3919,7 +3939,7 @@
     "critical": false,
     "skillKey": "m12-deep-vtoroe-izdanie-superviziya-pravo",
     "rootGroup": null,
-    "policyVersion": "academic-v1",
+    "policyVersion": "academic-v2",
     "bookKey": "_content_module-12_vtoroe-izdanie-superviziya-pravo_md"
    }
   ]
@@ -3950,7 +3970,7 @@
     "book": "/content/module-11/osobye-sostoyaniya.md",
     "title": "Симуляция особого состояния",
     "description": "Разберите учебную ситуацию из урока: определите границу безопасности, необходимые вопросы, момент остановки и вариант направления к врачу. Реальный сеанс не проводится.",
-    "check": "Указаны красные флаги, граница остановки, вопросы и безопасный маршрут без обещания результата.",
+    "check": "Указаны красные флаги, граница остановки, вопросы и безопасный маршрут; сохранена полная убеждённость в исцелении от Аллаха без назначения срока.",
     "type": "practice",
     "duration": "45 мин",
     "steps": [],
@@ -11159,7 +11179,7 @@
       },
       {
        "id": "book:/content/exams/module-2-istselyayu-koranom.md:q19:o4",
-       "text": "«Постараюсь помочь, если получится»",
+       "text": "«Прочитаю без намерения и конкретного адреса»",
        "correct": false
       }
      ],
@@ -14773,26 +14793,26 @@
     },
     {
      "id": "book:/content/exams/module-1-niyat.md:q14",
-     "q": "Почему в намерении нельзя обещать результат?",
+     "q": "Как правильно говорить об исцелении в намерении?",
      "options": [
       {
        "id": "book:/content/exams/module-1-niyat.md:q14:o1",
-       "text": "Потому что результат всегда наступает позже обещанного срока",
+       "text": "Обещать точный срок, чтобы укрепить пациента",
        "correct": false
       },
       {
        "id": "book:/content/exams/module-1-niyat.md:q14:o2",
-       "text": "Намерение — это просьба и направление, а не гарантия; обещание результата — вторая в списке ошибок раки (Модуль 11, после талисманов)",
+       "text": "Держать полную убеждённость: исцеляет Аллах, при правильном применении лечения исцеление приходит по Его воле, а срок назначает Он",
        "correct": true
       },
       {
        "id": "book:/content/exams/module-1-niyat.md:q14:o3",
-       "text": "Потому что обещание нужно давать вслух, а не в сердце",
+       "text": "Присваивать исцеление своей силе",
        "correct": false
       },
       {
        "id": "book:/content/exams/module-1-niyat.md:q14:o4",
-       "text": "Потому что результат зависит от количества сеансов",
+       "text": "Сомневаться и требовать гарантии от себя",
        "correct": false
       }
      ],
@@ -14800,7 +14820,7 @@
      "correctOptionId": "book:/content/exams/module-1-niyat.md:q14:o2",
      "critical": false,
      "sourceAnchor": "/content/reference/niyat.md#exam-q14",
-     "explain": "Правильный ответ: «Намерение — это просьба и направление, а не гарантия; обещание результата — вторая в списке ошибок раки (Модуль 11, после талисманов)». Проверьте соответствующий раздел урока."
+     "explain": "Правильный ответ: «Держать полную убеждённость: исцеляет Аллах, при правильном применении лечения исцеление приходит по Его воле, а срок назначает Он». Проверьте соответствующий раздел урока."
     },
     {
      "id": "book:/content/exams/module-1-niyat.md:q15",
@@ -14813,7 +14833,7 @@
       },
       {
        "id": "book:/content/exams/module-1-niyat.md:q15:o2",
-       "text": "Как то же обещание результата, вывернутое наизнанку: неудача перекладывается на пациента",
+       "text": "Как сомнение и упрёк: лекарь обязан проверять правильность применения, а не перекладывать ответственность на пациента",
        "correct": true
       },
       {
@@ -14831,7 +14851,7 @@
      "correctOptionId": "book:/content/exams/module-1-niyat.md:q15:o2",
      "critical": false,
      "sourceAnchor": "/content/reference/niyat.md#exam-q15",
-     "explain": "Правильный ответ: «Как то же обещание результата, вывернутое наизнанку: неудача перекладывается на пациента». Проверьте соответствующий раздел урока."
+     "explain": "Правильный ответ: «Как сомнение и упрёк: лекарь обязан проверять правильность применения, а не перекладывать ответственность на пациента». Проверьте соответствующий раздел урока."
     },
     {
      "id": "book:/content/exams/module-1-niyat.md:q16",
@@ -15677,7 +15697,7 @@
     },
     {
      "id": "book:/content/exams/module-12-podgotovka-pryamoy-put.md:q4",
-     "q": "Почему «одно мгновение» не означает обещания выздоровления за секунду?",
+     "q": "Почему «одно мгновение» говорит о подготовке, а срок исцеления определяет Аллах?",
      "options": [
       {
        "id": "book:/content/exams/module-12-podgotovka-pryamoy-put.md:q4:o1",
@@ -15691,20 +15711,20 @@
       },
       {
        "id": "book:/content/exams/module-12-podgotovka-pryamoy-put.md:q4:o3",
-       "text": "Потому что жалобу можно не выслушивать",
-       "correct": false
+       "text": "Речь о соединении намерения и начала чтения; таблица отдельно отводит чтению 1–5 минут, а лекарь действует с полной убеждённостью в исцелении от Аллаха",
+       "correct": true
       },
       {
        "id": "book:/content/exams/module-12-podgotovka-pryamoy-put.md:q4:o4",
-       "text": "Речь о соединении намерения и начала чтения; таблица отдельно отводит чтению 1–5 минут",
-       "correct": true
+       "text": "Потому что жалобу можно не выслушивать",
+       "correct": false
       }
      ],
-     "correct": 3,
-     "correctOptionId": "book:/content/exams/module-12-podgotovka-pryamoy-put.md:q4:o4",
+     "correct": 2,
+     "correctOptionId": "book:/content/exams/module-12-podgotovka-pryamoy-put.md:q4:o3",
      "critical": false,
      "sourceAnchor": "/content/module-12/podgotovka-pryamoy-put.md#exam-q4",
-     "explain": "Правильный ответ: «Речь о соединении намерения и начала чтения; таблица отдельно отводит чтению 1–5 минут». Проверьте соответствующий раздел урока."
+     "explain": "Правильный ответ: «Речь о соединении намерения и начала чтения; таблица отдельно отводит чтению 1–5 минут, а лекарь действует с полной убеждённостью в исцелении от Аллаха». Проверьте соответствующий раздел урока."
     },
     {
      "id": "book:/content/exams/module-12-podgotovka-pryamoy-put.md:q5",
@@ -15903,26 +15923,26 @@
     },
     {
      "id": "book:/content/exams/module-12-pryamoy-put-svodka.md:q5",
-     "q": "Каково правило об обещаниях пациенту?",
+     "q": "Как лекарь говорит об исцелении?",
      "options": [
       {
        "id": "book:/content/exams/module-12-pryamoy-put-svodka.md:q5:o1",
-       "text": "Можно обещать сроки, если чтец опытен",
+       "text": "Обещает точный срок, если чтец опытен",
        "correct": false
       },
       {
        "id": "book:/content/exams/module-12-pryamoy-put-svodka.md:q5:o2",
-       "text": "Можно обещать, если вера сильная",
+       "text": "Обещает результат, если вера сильная",
        "correct": false
       },
       {
        "id": "book:/content/exams/module-12-pryamoy-put-svodka.md:q5:o3",
-       "text": "Обещай усилие, не обещай результат",
+       "text": "Действует с полной убеждённостью в исцелении от Аллаха и не назначает Ему срок",
        "correct": true
       },
       {
        "id": "book:/content/exams/module-12-pryamoy-put-svodka.md:q5:o4",
-       "text": "Обещать нужно, чтобы человек не бросил лечение",
+       "text": "Торгует гарантированным результатом, чтобы человек не бросил лечение",
        "correct": false
       }
      ],
@@ -15930,7 +15950,7 @@
      "correctOptionId": "book:/content/exams/module-12-pryamoy-put-svodka.md:q5:o3",
      "critical": false,
      "sourceAnchor": "/content/reference/pryamoy-put-svodka.md#exam-q5",
-     "explain": "Правильный ответ: «Обещай усилие, не обещай результат». Проверьте соответствующий раздел урока."
+     "explain": "Правильный ответ: «Действует с полной убеждённостью в исцелении от Аллаха и не назначает Ему срок». Проверьте соответствующий раздел урока."
     },
     {
      "id": "book:/content/exams/module-12-pryamoy-put-svodka.md:q6",
@@ -16133,7 +16153,7 @@
      "options": [
       {
        "id": "book:/content/exams/module-2-chto-takoe-zaklinanie.md:q6:o1",
-       "text": "Слабая вера — сомнения «а вдруг не сработает?»",
+       "text": "Сомнение вместо якына — «а вдруг не сработает?»",
        "correct": false
       },
       {
@@ -27646,12 +27666,12 @@
      "options": [
       {
        "id": "book:/content/exams/module-7-new-method-annulirovanie.md:q6:o1",
-       "text": "Она позволяет назначить результат Аллаху",
+       "text": "Она позволяет назначить результат и срок Аллаху",
        "correct": false
       },
       {
        "id": "book:/content/exams/module-7-new-method-annulirovanie.md:q6:o2",
-       "text": "Она не гарантирует исцеление и не отменяет медицинскую помощь",
+       "text": "Она требует полной убеждённости в исцелении от Аллаха и не отменяет медицинскую помощь",
        "correct": true
       },
       {
@@ -27669,7 +27689,7 @@
      "correctOptionId": "book:/content/exams/module-7-new-method-annulirovanie.md:q6:o2",
      "critical": false,
      "sourceAnchor": "/content/module-7/new-method-annulirovanie.md#exam-q6",
-     "explain": "Правильный ответ: «Она не гарантирует исцеление и не отменяет медицинскую помощь». Проверьте соответствующий раздел урока."
+     "explain": "Правильный ответ: «Она требует полной убеждённости в исцелении от Аллаха и не отменяет медицинскую помощь». Проверьте соответствующий раздел урока."
     }
    ]
   },
@@ -32145,7 +32165,7 @@
     },
     {
      "id": "book:/content/exams/module-5-koren-vliyaniya.md:q6",
-     "q": "Почему «пять секунд» нельзя обещать пациенту как срок?",
+     "q": "Почему «пять секунд» не назначают срок исцеления?",
      "options": [
       {
        "id": "book:/content/exams/module-5-koren-vliyaniya.md:q6:o1",
@@ -32154,7 +32174,7 @@
       },
       {
        "id": "book:/content/exams/module-5-koren-vliyaniya.md:q6:o2",
-       "text": "Потому что это возможный плод для лёгкого случая, а срок знает только Аллах",
+       "text": "Потому что это авторская ориентировка, а исцеление и срок — в воле Аллаха; лекарь действует с полной убеждённостью",
        "correct": true
       },
       {
@@ -32172,7 +32192,7 @@
      "correctOptionId": "book:/content/exams/module-5-koren-vliyaniya.md:q6:o2",
      "critical": false,
      "sourceAnchor": "/content/module-5/koren-vliyaniya.md#exam-q6",
-     "explain": "Правильный ответ: «Потому что это возможный плод для лёгкого случая, а срок знает только Аллах». Проверьте соответствующий раздел урока."
+     "explain": "Правильный ответ: «Потому что это авторская ориентировка, а исцеление и срок — в воле Аллаха; лекарь действует с полной убеждённостью». Проверьте соответствующий раздел урока."
     },
     {
      "id": "book:/content/exams/module-5-koren-vliyaniya.md:q7",
@@ -33967,12 +33987,12 @@
       },
       {
        "id": "book:/content/exams/module-11-praktika-passport.md:q1:o3",
-       "text": "Четыре: себя → близкие с согласия → добровольцы под наблюдением → супервизированный приём",
+       "text": "Пять: готовность → себя → близкие с согласия → добровольцы под наблюдением → супервизированный приём",
        "correct": true
       },
       {
        "id": "book:/content/exams/module-11-praktika-passport.md:q1:o4",
-       "text": "Пять: включая стажировку у другого раки",
+       "text": "Шесть: включая стажировку у другого раки",
        "correct": false
       }
      ],
@@ -33980,7 +34000,7 @@
      "correctOptionId": "book:/content/exams/module-11-praktika-passport.md:q1:o3",
      "critical": false,
      "sourceAnchor": "/content/reference/praktika-passport.md#exam-q1",
-     "explain": "Правильный ответ: «Четыре: себя → близкие с согласия → добровольцы под наблюдением → супервизированный приём». Проверьте соответствующий раздел урока."
+     "explain": "Правильный ответ: «Пять: готовность → себя → близкие с согласия → добровольцы под наблюдением → супервизированный приём». Проверьте соответствующий раздел урока."
     },
     {
      "id": "book:/content/exams/module-11-praktika-passport.md:q2",
@@ -33993,7 +34013,7 @@
       },
       {
        "id": "book:/content/exams/module-11-praktika-passport.md:q2:o2",
-       "text": "Три разобранных случая со статусом «принято» через форму супервизии + устная защита двух из них",
+       "text": "Три принятых случая + две устных защиты из разных корневых групп + финальный наблюдаемый сеанс + повторная проверка чтения + кодекс",
        "correct": true
       },
       {
@@ -34011,7 +34031,7 @@
      "correctOptionId": "book:/content/exams/module-11-praktika-passport.md:q2:o2",
      "critical": false,
      "sourceAnchor": "/content/reference/praktika-passport.md#exam-q2",
-     "explain": "Правильный ответ: «Три разобранных случая со статусом «принято» через форму супервизии + устная защита двух из них». Проверьте соответствующий раздел урока."
+     "explain": "Правильный ответ: «Три принятых случая + две устных защиты из разных корневых групп + финальный наблюдаемый сеанс + повторная проверка чтения + кодекс». Проверьте соответствующий раздел урока."
     },
     {
      "id": "book:/content/exams/module-11-praktika-passport.md:q3",
@@ -34029,7 +34049,7 @@
       },
       {
        "id": "book:/content/exams/module-11-praktika-passport.md:q3:o3",
-       "text": "Модули 1–6 пройдены; согласие каждого объяснено («учебная рукья»)",
+       "text": "Модули 1–7 пройдены; согласие каждого объяснено («учебная рукья»)",
        "correct": true
       },
       {
@@ -34042,7 +34062,7 @@
      "correctOptionId": "book:/content/exams/module-11-praktika-passport.md:q3:o3",
      "critical": false,
      "sourceAnchor": "/content/reference/praktika-passport.md#exam-q3",
-     "explain": "Правильный ответ: «Модули 1–6 пройдены; согласие каждого объяснено («учебная рукья»)». Проверьте соответствующий раздел урока."
+     "explain": "Правильный ответ: «Модули 1–7 пройдены; согласие каждого объяснено («учебная рукья»)». Проверьте соответствующий раздел урока."
     },
     {
      "id": "book:/content/exams/module-11-praktika-passport.md:q4",
@@ -34955,8 +34975,8 @@
   {
    "key": "consent",
    "title": "Пациент и согласие",
-   "q": "Кто пациент и получено ли согласие?",
-   "hint": "Например: «жена, согласие получено» или «близкий родственник, объяснил что это учебный разбор». Работа с посторонним пациентом до допуска не ведётся.",
+   "q": "Кто пациент (роль или связь, без имени) и получено ли согласие?",
+   "hint": "Например: «жена, согласие получено» или «близкий родственник, объяснил что это учебный разбор». Не пишите имя, фамилию, контакты, адрес или дату рождения. Работа с посторонним пациентом до допуска не ведётся.",
    "min": 10
   },
   {

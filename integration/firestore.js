@@ -10,7 +10,7 @@ import {
   writeBatch, getCountFromServer, limit,
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { db, storage } from "./firebase-init.js?v=3";
-import { MODULES } from "../pages/js/modules-data.js?v=57";
+import { MODULES } from "../pages/js/modules-data.js?v=59";
 import {
   ref, uploadBytes, getDownloadURL,
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-storage.js";

@@ -446,6 +446,13 @@ async function screenCase(uid, caseId) {
   for (const f of COURSE.caseFields) {
     parts.push(`<b>${esc(f.title)}</b>`, esc(c.fields?.[f.key] || "—"), "");
   }
+  if (c.safety) {
+    parts.push("<b>Проверка безопасности</b>",
+      `Согласие: ${c.safety.consentConfirmed ? "✓" : "—"} · право остановить: ${c.safety.canStop ? "✓" : "—"} · красные флаги: ${c.safety.redFlagsScreened ? "✓" : "—"} · обезличен: ${c.safety.anonymized ? "✓" : "—"}`,
+      c.safety.redFlagsPresent ? `Меры: ${esc(c.safety.referralDetails || "—")}` : "", "");
+  } else {
+    parts.push("<b>Проверка безопасности</b>", c.legacyUnverified ? "Legacy-запись: требуется отдельное подтверждение наставника." : "Структурированная проверка отсутствует.", "");
+  }
   if (c.verdict?.text) parts.push("<b>Прошлое заключение</b>", esc(c.verdict.text), "");
 
   // Длинный текст — несколькими сообщениями, кнопки под последним.
@@ -460,6 +467,7 @@ async function screenCase(uid, caseId) {
   const rows = c.status === "accepted" ? [[{ text: "‹ Очередь", callback_data: "sq" }]] : [
     [{ text: "✅ Принять разбор", callback_data: `sa:${uid}:${caseId}` }],
     [{ text: "↩️ Вернуть с замечанием", callback_data: `sb:${uid}:${caseId}` }],
+    ...(c.legacyUnverified === true ? [[{ text: "Проверить legacy safety", callback_data: `sl:${uid}:${caseId}` }]] : []),
     [{ text: "‹ Очередь", callback_data: "sq" }, { text: "Ученик", callback_data: `ac:${uid}` }],
   ];
 
@@ -474,9 +482,11 @@ async function screenCase(uid, caseId) {
 /** Принять разбор. Заключение спрашиваем всегда: «принято» без единого
  *  слова наставника — это не супервизия, а кнопка. Именно слова автора и
  *  есть то, за что ученик платит. */
-async function askVerdict(uid, caseId, accept) {
+async function askVerdict(uid, caseId, accept, legacySafetyAttested = false) {
   await deps.db.doc("bot_state/admin").set({
-    awaiting: `verdict:${accept ? "a" : "b"}:${uid}:${caseId}`, ts: Date.now(),
+    awaiting: `verdict:${accept ? (legacySafetyAttested ? "la" : "a") : "b"}:${uid}:${caseId}`,
+    legacySafetyAttested: legacySafetyAttested === true,
+    ts: Date.now(),
   });
   await send(accept
     ? "✍️ Пришлите строкой: 8 баллов 0–3 (намерение, визуализация, концентрация, голос, энергия, воля, связь, спецификация), затем | и 4 Gate 0/1 (безопасность, чтение, этика, правдивость). После строки добавьте заключение от 20 символов.\nПример: 2 2 2 2 2 2 2 2 | 1 1 1 1 — Все поля разбора проверены, замечаний нет."
@@ -495,6 +505,20 @@ function parseRubric(text) {
     criticalGates: Object.fromEntries(gates.map((key, index) => [key, match[2].split(/\s+/)[index] === "1"])),
     findings: (match[3] || "").trim(),
   };
+}
+
+async function askLegacySafety(uid, caseId) {
+  await deps.db.doc("bot_state/admin").set({ awaiting: `legacy-safety:${uid}:${caseId}`, ts: Date.now() });
+  await send("Legacy-запись не содержит структурированной проверки. Убедитесь, что согласие объяснено, пациент мог остановить сеанс, красные флаги проверены, запись обезличена и лекарь действует с полной убеждённостью в исцелении от Аллаха без назначения срока. Напишите ПОДТВЕРЖДАЮ.",
+    [[{ text: "Отмена", callback_data: `sr:${uid}:${caseId}` }]]);
+}
+
+async function confirmLegacySafety(uid, caseId, text) {
+  if (text.toUpperCase() !== "ПОДТВЕРЖДАЮ") {
+    await send("Нужно точное подтверждение: ПОДТВЕРЖДАЮ.");
+    return;
+  }
+  await askVerdict(uid, caseId, true, true);
 }
 
 async function reviewerUid() {
@@ -529,7 +553,7 @@ async function issueLegacyException(uid, text) {
   }
 }
 
-async function applyVerdict(uid, caseId, accept, text) {
+async function applyVerdict(uid, caseId, accept, text, legacySafetyAttested = false) {
   const reviewer = await reviewerUid();
   if (!reviewer) { await send("Не найден Firebase UID администратора. Задайте TG_ADMIN_UID или создайте admins/{uid}."); return; }
   const rubric = accept ? parseRubric(text) : null;
@@ -548,6 +572,7 @@ async function applyVerdict(uid, caseId, accept, text) {
       decision: accept ? "accepted" : "returned",
       findings: rubric?.findings || text,
       attested: true,
+      protocol: { legacySafetyAttested: legacySafetyAttested === true },
     });
   } catch (error) {
     await deps.db.doc("bot_state/admin").set({ awaiting: null });
@@ -586,9 +611,14 @@ async function onMessage(msg) {
   if (awaiting === "search") { await doSearch(text); return true; }
   if (awaiting?.startsWith?.("write:")) { await doWrite(awaiting.slice(6), text); return true; }
   if (awaiting?.startsWith?.("legacy:")) { await issueLegacyException(awaiting.slice(7), text); return true; }
+  if (awaiting?.startsWith?.("legacy-safety:")) {
+    const [, uid, caseId] = awaiting.split(":");
+    await confirmLegacySafety(uid, caseId, text);
+    return true;
+  }
   if (awaiting?.startsWith?.("verdict:")) {
     const [, mode, uid, caseId] = awaiting.split(":");
-    await applyVerdict(uid, caseId, mode === "a", text);
+    await applyVerdict(uid, caseId, mode === "a" || mode === "la", text, st.data().legacySafetyAttested === true);
     return true;
   }
 
@@ -618,6 +648,7 @@ async function onCallback(cb) {
     sr:   async () => screenCase(rest[0], rest[1]),
     sa:   async () => askVerdict(rest[0], rest[1], true),
     sb:   async () => askVerdict(rest[0], rest[1], false),
+    sl:   async () => askLegacySafety(rest[0], rest[1]),
     cert: async () => askLegacyException(rest[0]),
     noop: async () => {},
   };

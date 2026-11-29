@@ -102,9 +102,9 @@
   <div id="site-footer"></div>
 
   <script type="module">
-    import { renderHeader, renderFooter, showToast } from "../js/layout.js?v=43";
-    import { t, getLang } from "../js/i18n.js?v=45";
-    import { watchAuth, isAdmin, isStaff, logout, friendlyAuthError } from "../../integration/auth.js?v=16";
+    import { renderHeader, renderFooter, showToast } from "../js/layout.js?v=44";
+    import { t, getLang } from "../js/i18n.js?v=47";
+    import { watchAuth, isAdmin, isStaff, logout, friendlyAuthError } from "../../integration/auth.js?v=17";
     // Сброс пароля ученику — тем же механизмом, что «Забыли пароль?» на
     // экране входа (Firebase Auth присылает ссылку сам; посмотреть старый
     // пароль нельзя ни ученику, ни админу — в облаке лежит только хэш).
@@ -116,14 +116,14 @@
       listStudents, setStudentPaid, deleteStudent, sendMessage,
       countUnreadFromStudent, daysSince, computeOverallProgress, computeAverageScore,
       setRukyaProAccess, setFullAccess,
-    } from "../../integration/firestore.js?v=31";
+    } from "../../integration/firestore.js?v=32";
     import {
       getAcademicStudentProfile, getAcademicMasterTrack, createAcademicAssessment,
       issueAcademicCredential, issueAcademicLegacyException, revokeAcademicCredential,
       getAcademicMentorProfile, saveAcademicCalibrationSet, submitAcademicCalibrationReview,
       listAcademicReviewQueue,
     } from "../../integration/academic.js?v=3";
-    import { RUBRIC_COMPONENTS, CRITICAL_GATES, assessmentProtocolHtml, assessmentProtocolPayload } from "../js/case-form.js?v=3";
+    import { RUBRIC_COMPONENTS, CRITICAL_GATES, assessmentProtocolHtml, assessmentProtocolPayload } from "../js/case-form.js?v=4";
 
     renderHeader("admin");
     renderFooter();
@@ -337,6 +337,7 @@
           <label for="academic-decision">${escapeHtml(t("sv.decision"))}</label><select id="academic-decision"><option value="accepted">${escapeHtml(t("sv.accept"))}</option><option value="returned">${escapeHtml(t("sv.return"))}</option></select>
           <textarea id="academic-findings" rows="4" placeholder="${escapeHtml(t("sv.findings"))}"></textarea>
           <label class="check-line"><input type="checkbox" id="academic-attested"> ${t("sv.attestation")}</label>
+          <label class="check-line"><input type="checkbox" id="academic-legacy-safety"> ${t("sv.legacySafetyAttested")}</label>
           <button class="btn btn-primary btn-sm" type="submit">${t("sv.accept")}</button></form></div>
         <div class="card" style="margin-top:var(--rp-space-4);"><h4>${t("admin.certCol")}</h4><div class="hero-actions"><button class="btn btn-primary btn-sm" type="button" data-credential="independent_practitioner">${t("admin.issueIndependent")}</button><button class="btn btn-outline btn-sm" type="button" data-credential="school_master">${t("admin.issueMaster")}</button></div>
           <form id="legacy-credential-form" style="margin-top:var(--rp-space-3);"><input id="legacy-reason" required placeholder="${escapeHtml(t("admin.legacyReason"))}"><input id="legacy-expires" required type="date"><button class="btn btn-outline btn-sm" type="submit">${t("admin.issueLegacy")}</button></form>
@@ -398,7 +399,7 @@
             subjectId: panel.querySelector("#academic-subject").value.trim() || null,
             scores: Object.fromEntries([...panel.querySelectorAll("[data-academic-score]")].map((element) => [element.dataset.academicScore, Number(element.value)])),
             criticalGates: Object.fromEntries([...panel.querySelectorAll("[data-academic-gate]")].map((element) => [element.dataset.academicGate, element.checked])),
-            protocol: assessmentProtocolPayload(panel),
+            protocol: { ...assessmentProtocolPayload(panel), legacySafetyAttested: panel.querySelector("#academic-legacy-safety")?.checked === true },
             decision: panel.querySelector("#academic-decision").value,
             findings: panel.querySelector("#academic-findings").value.trim(),
             attested: panel.querySelector("#academic-attested").checked,

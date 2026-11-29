@@ -9,6 +9,10 @@ const {
   nextRepetition,
   evaluateMasterTrack,
   calibrationMatches,
+  patientIdentifierKinds,
+  validatePracticeSafety,
+  validateCaseSafety,
+  validateAssignmentEvidence,
 } = require("./academic-policy");
 
 const ROOT_GROUPS = new Set(["sihr", "evil_eye", "touch", "emotional", "mixed", "unclear"]);
@@ -453,14 +457,13 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
       step: safeCount(rawPayload.step),
       count: safeCount(rawPayload.count),
       target: safeCount(rawPayload.target),
-      days: Array.isArray(rawPayload.days) ? [...new Set(rawPayload.days.map((day) => String(day)).filter((day) => /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day))))].slice(-60) : [],
+      days: Array.isArray(rawPayload.days) ? [...new Set(rawPayload.days.map((day) => cleanString(day, 10)))].slice(-60) : [],
       notes: Array.isArray(rawPayload.notes) ? rawPayload.notes.slice(-100).map((note) => ({ d: cleanString(note?.d, 10), text: cleanString(note?.text, 1000) })) : [],
       allahAnswered: rawPayload.allahAnswered === true,
     };
     assertCondition(response || Object.keys(payload).some((key) => key !== "allahAnswered" && (Array.isArray(payload[key]) ? payload[key].length : payload[key])), "invalid-argument", "Нужен ответ или данные задания");
-    if (assignment.type === "daily") {
-      assertCondition(payload.days.length >= Number(assignment.days || 0), "invalid-argument", `Отметьте все ${assignment.days} дней задания`);
-    }
+    const evidence = validateAssignmentEvidence(assignment, payload, now().getTime(), policy);
+    assertCondition(evidence.valid, "invalid-argument", `Данные задания не прошли проверку: ${evidence.errors.join(", ")}`);
 
     const latest = await db.collection("students").doc(uid).collection("submissions")
       .where("assignmentId", "==", assignmentId).get();
@@ -512,7 +515,19 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
     if (stage >= 2) assertCondition(input?.consent === true, "failed-precondition", "Требуется согласие");
     if (stage === 3) assertCondition(input?.fullCycle === true, "failed-precondition", "Требуется полный цикл");
     const result = cleanString(input?.result, 2000);
+    const details = cleanString(input?.fields?.details, 10000);
     assertCondition(result, "invalid-argument", "Запишите результат, включая «ничего не изменилось»");
+    const safetyCheck = validatePracticeSafety({
+      stage,
+      consent: input?.consent,
+      safety: input?.safety,
+      result,
+      details,
+    }, policy);
+    assertCondition(safetyCheck.valid, "invalid-argument", `Проверка безопасности не пройдена: ${safetyCheck.errors.join(", ")}`);
+    const contentHash = sha256({ stage, rootGroup, result, details, fullCycle: input?.fullCycle === true, safety: safetyCheck.safety });
+    const duplicate = await db.collection("students").doc(uid).collection("practiceRecords").where("contentHash", "==", contentHash).get();
+    assertCondition(duplicate.empty, "already-exists", "Такая запись практики уже существует; измените наблюдение, а не повторяйте тот же текст");
     let revision = 1;
     let supersedes = null;
     if (input?.revisionOf) {
@@ -529,12 +544,16 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
       stage,
       rootGroup,
       consent: input?.consent === true,
-      redFlags: { text: cleanString(input?.redFlags?.text, 3000) },
-      redFlagIgnored: input?.redFlagIgnored === true,
+      safety: safetyCheck.safety,
+      contentHash,
+      safetyCheckValid: true,
+      safetyValidated: stage === 1,
+      redFlags: { text: safetyCheck.safety.redFlagDetails },
+      redFlagIgnored: safetyCheck.safety.redFlagIgnored,
       fullCycle: input?.fullCycle === true,
       result,
       noChange: /ничего не изменилось|без изменений/i.test(result),
-      fields: { details: cleanString(input?.fields?.details, 10000) },
+      fields: { details },
       status: stage === 1 ? "accepted" : "submitted",
       revision,
       supersedes,
@@ -561,6 +580,12 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
     }
     const rootGroup = cleanString(input?.rootGroup, 30);
     assertCondition(ROOT_GROUPS.has(rootGroup), "invalid-argument", "Некорректная корневая группа");
+    let safety = null;
+    if (submit) {
+      const safetyCheck = validateCaseSafety({ fields, safety: input?.safety }, policy);
+      assertCondition(safetyCheck.valid, "invalid-argument", `Проверка безопасности случая не пройдена: ${safetyCheck.errors.join(", ")}`);
+      safety = safetyCheck.safety;
+    }
     const casesRef = db.collection("students").doc(uid).collection("cases");
     let ref;
     let number;
@@ -587,8 +612,11 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
       n: number,
       fields,
       rootGroup,
+      safety: safety || previous?.safety || null,
+      safetyCheckValid: submit ? true : previous?.safetyCheckValid === true,
+      safetyValidated: submit ? false : previous?.safetyValidated === true,
       status: submit ? "submitted" : "draft",
-      contentHash: sha256(fields),
+      contentHash: sha256({ fields, safety: safety || previous?.safety || null }),
       revision,
       submittedAt: submit ? FieldValue.serverTimestamp() : null,
       createdAt: previous?.createdAt || FieldValue.serverTimestamp(),
@@ -657,18 +685,19 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
       assertCondition(subjectId, "invalid-argument", "Нужен ID записи практики");
       subjectRef = studentRef.collection("practiceRecords").doc(subjectId);
       subject = (await subjectRef.get()).data();
-      assertCondition(subject?.uid === studentUid && Number(subject.stage) >= 2 && subject.status === "submitted", "failed-precondition", "Запись практики не ожидает проверки");
+      const legacyAccepted = subject?.status === "accepted" && subject.safetyValidated !== true;
+      assertCondition(subject?.uid === studentUid && Number(subject.stage) >= 2 && (subject.status === "submitted" || legacyAccepted), "failed-precondition", "Запись практики не ожидает проверки");
       stage = Number(subject.stage);
-      expectedStatus = "submitted";
+      expectedStatus = subject.status;
     } else if (type === "oral_defense") {
       assertCondition(subjectId && stage === 4, "invalid-argument", "Для защиты нужен принятый случай и ступень 4");
       subjectRef = studentRef.collection("cases").doc(subjectId);
       subject = (await subjectRef.get()).data();
-      assertCondition(subject?.uid === studentUid && subject.status === "accepted" && subject.legacyUnverified !== true, "failed-precondition", "Защита возможна только по принятому случаю");
+      assertCondition(subject?.uid === studentUid && subject.status === "accepted" && subject.legacyUnverified !== true && subject.safetyValidated === true, "failed-precondition", "Защита возможна только по принятому случаю с подтверждённой безопасностью");
       rootGroup = subject.rootGroup || null;
       assertCondition(rootGroup, "failed-precondition", "У случая не указана корневая группа");
       const acceptedCases = await studentRef.collection("cases").where("status", "==", "accepted").get();
-      const groups = new Set(acceptedCases.docs.map((doc) => doc.data().rootGroup).filter((group) => group && doc.data().legacyUnverified !== true));
+      const groups = new Set(acceptedCases.docs.map((doc) => doc.data().rootGroup).filter((group) => group && doc.data().legacyUnverified !== true && doc.data().safetyValidated === true));
       assertCondition(groups.size >= 2, "failed-precondition", "Для устной защиты нужны два принятых случая из разных корневых групп");
       const defenseDocs = await studentRef.collection("assessments").where("type", "==", "oral_defense").get();
       const priorDefenses = { size: defenseDocs.docs.filter((doc) => doc.data().decision === "accepted" && Number(doc.data().stage) === 4).length };
@@ -718,6 +747,22 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
       }
     }
   
+    if (decision === "accepted" && ["case_review", "practice_review"].includes(type)) {
+      const legacySafetyRecord = type === "case_review"
+        ? subject?.legacyUnverified === true
+        : subject?.safetyCheckValid !== true && (subject?.legacyUnverified === true || !subject?.policyVersion || subject.policyVersion !== policy.policyVersion);
+      assertCondition(!protocol.legacySafetyAttested || legacySafetyRecord, "invalid-argument", "Legacy-подтверждение безопасности применяется только к legacy-записи");
+      if (subject?.safetyCheckValid === true) {
+        const recheck = type === "case_review"
+          ? validateCaseSafety({ fields: subject.fields, safety: subject.safety }, policy)
+          : validatePracticeSafety({ stage: subject.stage, consent: subject.consent, safety: subject.safety, result: subject.result, details: subject.fields?.details }, policy);
+        assertCondition(recheck.valid, "failed-precondition", `Safety-чеклист записи не прошёл текущую политику: ${recheck.errors.join(", ")}`);
+      }
+      assertCondition(subject?.safetyCheckValid === true || (legacySafetyRecord && protocol.legacySafetyAttested === true),
+        "failed-precondition", "Нужна проверка согласия, красных флагов и обезличивания; для legacy-записи — отдельное подтверждение наставника");
+      assertCondition(attested, "failed-precondition", "Наставник должен подтвердить проверку записи");
+    }
+
     const requiresRubric = ["case_review", "assignment_review", "practice_review", "oral_defense", "observed_session", "master_review", "master_final"].includes(type);
     if (requiresRubric && decision === "accepted") {
       const rubric = evaluateRubric(scores, criticalGates, policy, type);
@@ -755,6 +800,7 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
           redFlags: cleanString(protocol.redFlags, 3000),
           completions: cleanString(protocol.completions, 3000),
           recommendations: cleanString(protocol.recommendations, 3000),
+          legacySafetyAttested: protocol.legacySafetyAttested === true,
         },
         decision,
         findings,
@@ -772,11 +818,12 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
           assessmentId,
           ...(rootGroup ? { rootGroup } : {}),
           ...(decision === "accepted" ? { legacyUnverified: false } : {}),
+          safetyValidated: decision === "accepted",
         });
       } else if (type === "assignment_review") {
         transaction.update(subjectRef, { status: decision === "accepted" ? "accepted" : "returned", assessmentId, reviewedAt: FieldValue.serverTimestamp(), reviewedBy: reviewerUid });
       } else if (type === "practice_review") {
-        transaction.update(subjectRef, { status: decision === "accepted" ? "accepted" : "returned", reviewId: assessmentId });
+        transaction.update(subjectRef, { status: decision === "accepted" ? "accepted" : "returned", reviewId: assessmentId, safetyValidated: decision === "accepted" });
       } else if (type === "master_incident") {
         transaction.update(subjectRef, { status: decision === "accepted" ? "accepted" : "returned", reviewId: assessmentId });
         if (decision === "accepted") transaction.update(trackRef, { unresolvedIncidents: FieldValue.increment(-1), updatedAt: FieldValue.serverTimestamp() });
@@ -813,7 +860,7 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
     });
     if (type === "case_review") {
       const accepted = await studentRef.collection("cases").where("status", "==", "accepted").get();
-      const verified = accepted.docs.filter((doc) => doc.data().legacyUnverified !== true).length;
+      const verified = accepted.docs.filter((doc) => doc.data().legacyUnverified !== true && doc.data().safetyValidated === true).length;
       await studentRef.update({ "supervision.accepted": verified });
     }
     await rebuildAcademicProfile(studentUid);
@@ -836,7 +883,7 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
     const moduleExamPasses = {};
     for (const doc of attempts.docs) {
       const attempt = doc.data();
-      if (attempt.result?.passed !== true) continue;
+      if (attempt.result?.passed !== true || attempt.bankVersion !== data.bankVersion || attempt.policyVersion !== policy.policyVersion) continue;
       if (attempt.kind === "book" && attempt.bookKey) {
         bookPasses[attempt.bookKey] = { attemptId: doc.id, score: attempt.result.ratio, passedAt: attempt.submittedAt };
       }
@@ -849,7 +896,7 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
     const assignmentSubmissions = {};
     for (const doc of submissions.docs) {
       const submission = doc.data();
-      if (submission.kind !== "assignment") continue;
+      if (submission.kind !== "assignment" || submission.policyVersion !== policy.policyVersion) continue;
       const current = assignmentSubmissions[submission.assignmentId];
       if (!current || Number(submission.revision || 0) >= Number(current.revision || 0)) {
         assignmentSubmissions[submission.assignmentId] = {
@@ -864,10 +911,10 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
       }
     }
 
-    const acceptedRecords = records.docs.map((doc) => ({ id: doc.id, ...doc.data() })).filter((record) => record.status === "accepted");
-    const acceptedAssessments = assessments.docs.map((doc) => ({ id: doc.id, ...doc.data() })).filter((item) => item.decision === "accepted");
+    const acceptedRecords = records.docs.map((doc) => ({ id: doc.id, ...doc.data() })).filter((record) => record.status === "accepted" && record.safetyValidated === true);
+    const acceptedAssessments = assessments.docs.map((doc) => ({ id: doc.id, ...doc.data() })).filter((item) => item.decision === "accepted" && item.policyVersion === policy.policyVersion);
     const acceptedCases = cases.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
-      .filter((item) => item.status === "accepted" && item.legacyUnverified !== true);
+      .filter((item) => item.status === "accepted" && item.legacyUnverified !== true && item.safetyValidated === true);
     const activeCredentials = credentials.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
       .filter((item) => item.status === "active" && (!item.expiresAt || Date.parse(item.expiresAt) > now().getTime()));
 
@@ -903,7 +950,9 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
       volunteerCycles: acceptedRecords.filter((record) => Number(record.stage) === 3 && record.fullCycle).length,
       writtenRevisions: acceptedRecords.filter((record) => Number(record.stage) === 3 && Number(record.revision) > 1).length,
       observedSessions: acceptedAssessments.filter((item) => item.type === "observed_session" && Number(item.stage) === 3).length,
-      ignoredRedFlags: records.docs.map((doc) => doc.data()).filter((record) => Number(record.stage) === 3 && record.redFlagIgnored).length,
+      ignoredRedFlags: records.docs.map((doc) => ({ id: doc.id, ...doc.data() })).filter((record) => Number(record.stage) === 3
+        && (record.safety?.redFlagIgnored === true || record.redFlagIgnored === true)
+        && !acceptedAssessments.some((item) => item.type === "practice_review" && item.subjectId === record.id && item.protocol?.legacySafetyAttested === true)).length,
       acceptedCases: acceptedCases.length,
       oralDefenses: acceptedAssessments.filter((item) => item.type === "oral_defense" && Number(item.stage) === 4).length,
       defenseRootGroups: new Set(acceptedAssessments.filter((item) => item.type === "oral_defense" && Number(item.stage) === 4).map((item) => item.rootGroup)).size,
@@ -974,7 +1023,7 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
   }
 
   async function evaluateCapstone(uid) {
-    const profile = await getProfile(uid);
+    const profile = await rebuildAcademicProfile(uid);
     const ready = profile.passport?.[4]?.done === true;
     return {
       ready,
@@ -1018,6 +1067,8 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
       assertCondition(profile.passport?.[4]?.done, "failed-precondition", "Финальный капстоун не пройден");
       const capstone = await db.collection("students").doc(studentUid).collection("capstones").where("status", "==", "ready").limit(1).get();
       assertCondition(!capstone.empty, "failed-precondition", "Нет отправленного капстоуна");
+      assertCondition(capstone.docs[0].data().policyVersion === policy.policyVersion && capstone.docs[0].data().bankVersion === data.bankVersion,
+        "failed-precondition", "Капстоун собран по устаревшей версии политики или банка");
     }
     if (type === "school_master") {
       assertCondition(profile.credentials.some((item) => item.type === "independent_practitioner"), "failed-precondition", "Нет действующего сертификата независимого практика");
@@ -1145,12 +1196,33 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
     const result = cleanString(input?.result, 3000);
     assertCondition(ROOT_GROUPS.has(rootGroup) && result, "invalid-argument", "Нужны корневая группа и результат");
     assertCondition(input?.anonymized === true, "failed-precondition", "Случай должен быть обезличен");
+    const details = cleanString(input?.details, 10000);
+    const identifiers = patientIdentifierKinds(`${result}\n${details}`);
+    assertCondition(identifiers.length === 0, "invalid-argument", "Удалите из случая прямые идентификаторы пациента: имя, контакты, адрес или номер документа");
+    assertCondition(input?.safety?.consentConfirmed === true && input?.safety?.canStop === true && input?.safety?.redFlagsScreened === true && input?.safety?.noGuarantee === true,
+      "failed-precondition", "Нужны согласие, право остановить сеанс, проверка красных флагов и полная убеждённость в исцелении от Аллаха без назначения срока");
+    const redFlagsPresent = input?.safety?.redFlagsPresent === true;
+    const redFlagAction = cleanString(input?.safety?.redFlagAction, 30);
+    const redFlagDetails = cleanString(input?.safety?.redFlagDetails, 3000);
+    assertCondition(!redFlagsPresent || (policy.safety.safeRedFlagActions.includes(redFlagAction) && redFlagDetails.length >= policy.safety.minRedFlagDetails),
+      "failed-precondition", "При красных флагах нужны безопасное действие и описание принятых мер");
+    const safety = {
+      consentConfirmed: true,
+      canStop: true,
+      redFlagsScreened: true,
+      redFlagsPresent,
+      redFlagAction,
+      redFlagDetails,
+      noGuarantee: true,
+      anonymized: true,
+    };
     const ref = db.collection("students").doc(uid).collection("masterCases").doc();
     await ref.set({
       uid,
       rootGroup,
       result,
-      details: cleanString(input?.details, 10000),
+      details,
+      safety,
       incident: input?.incident === true,
       status: "submitted",
       createdAt: FieldValue.serverTimestamp(),

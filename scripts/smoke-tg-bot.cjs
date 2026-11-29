@@ -200,7 +200,7 @@ const realSaveCase = academic.saveCase.bind(academic);
 academic.getProfile = async (uid) => {
   if (uid !== "UIDSV") return realGetProfile(uid);
   const cases = await db.collection("students/UIDSV/cases").get();
-  const acceptedCases = cases.docs.filter((doc) => doc.data().status === "accepted" && doc.data().legacyUnverified !== true).length;
+  const acceptedCases = cases.docs.filter((doc) => doc.data().status === "accepted" && doc.data().legacyUnverified !== true && doc.data().safetyValidated === true).length;
   return { uid, modules: {}, bookPasses: {}, moduleExamPasses: {}, assignmentPasses: {}, credentials: [], stage: 4, passport: { 3: { done: true }, 4: { done: false } }, passportCounters: { acceptedCases } };
 };
 academic.saveCase = async (uid, input) => {
@@ -209,7 +209,7 @@ academic.saveCase = async (uid, input) => {
   const id = input.caseId || `sv-case-${cases.size + 1}`;
   const previous = (await db.doc(`students/UIDSV/cases/${id}`).get()).data() || {};
   const n = previous.n || cases.size + 1;
-  await db.doc(`students/UIDSV/cases/${id}`).set({ uid, n, fields: input.fields || {}, rootGroup: input.rootGroup || "unclear", status: input.submit ? "submitted" : "draft", revision: 1, legacyUnverified: false }, { merge: true });
+  await db.doc(`students/UIDSV/cases/${id}`).set({ uid, n, fields: input.fields || {}, rootGroup: input.rootGroup || "unclear", safety: input.safety || null, safetyCheckValid: input.submit === true, safetyValidated: false, status: input.submit ? "submitted" : "draft", revision: 1, legacyUnverified: false }, { merge: true });
   return { caseId: id, n, status: input.submit ? "submitted" : "draft" };
 };
 store.set("admins/UIDADMIN", { name: "Author" });
@@ -498,7 +498,7 @@ const cbq = (data) => ({ id: "cb", data, message: { chat: { id: CHAT_ID } } });
   for (const assignmentId of m1.requiredAssignmentIds) {
     const assignment = COURSE.assignments["1"].find((item) => item.id === assignmentId);
     const days = assignment.days ? Array.from({ length: assignment.days }, (_, index) => `2026-01-${String(index + 1).padStart(2, "0")}`) : [];
-    await academic.submitAssignment("UIDM", { assignmentId, response: "Задание выполнено для smoke-проверки.", payload: { step: 1, count: 1, target: 1, days }, requestId: `smoke:${assignmentId}` });
+    await academic.submitAssignment("UIDM", { assignmentId, response: "Задание выполнено для smoke-проверки.", payload: { step: assignment.steps?.length || 0, count: assignment.counter?.targets?.[0] || 0, target: assignment.counter?.targets?.[0] || 0, days }, requestId: `smoke:${assignmentId}` });
   }
   const afterAssignments = await academic.getProfile("UIDM");
   check("все обязательные задания Модуля 1 приняты", afterAssignments.modules["1"].assignmentsDone === true);
@@ -664,11 +664,12 @@ const cbq = (data) => ({ id: "cb", data, message: { chat: { id: CHAT_ID } } });
     await bot.onMessage(svmsg("Подробный ответ на этот шаг разбора случая, достаточно длинный чтобы наставник понял без переспрашивания."));
   }
   check("после последнего шага показан разбор целиком", /Случай 1/.test(lastText()));
-  check("предложена отправка наставнику", buttons().some((b) => String(b).startsWith("svs:")));
+  check("предложена проверка безопасности перед отправкой", buttons().some((b) => String(b).startsWith("svsafe:")));
 
-  const caseId = buttons().find((b) => String(b).startsWith("svs:")).split(":")[1];
+  const caseId = buttons().find((b) => String(b).startsWith("svsafe:")).split(":")[1];
   reset();
-  await bot.onCallback(svcb(`svs:${caseId}`));
+  await bot.onCallback(svcb(`svsafe:${caseId}`));
+  await bot.onCallback(svcb(`svsafe-none:${caseId}`));
   check("случай отправлен", /отправлен наставнику/.test(lastText()));
   check("автору пришло уведомление о разборе",
     sent.some((m) => String(m.chat_id) === "999" && /Разбор случая на проверку/.test(m.text || "")));
@@ -701,8 +702,8 @@ const cbq = (data) => ({ id: "cb", data, message: { chat: { id: CHAT_ID } } });
   for (let i = 0; i < COURSE.caseFields.length; i++) {
     await bot.onMessage(svmsg("Исправленный подробный ответ на этот шаг разбора случая, достаточно длинный чтобы наставник понял без переспрашивания."));
   }
-  const resubmitId = buttons().find((b) => String(b).startsWith("svs:"))?.split(":")[1];
-  if (resubmitId) await bot.onCallback(svcb(`svs:${resubmitId}`));
+  const resubmitId = buttons().find((b) => String(b).startsWith("svsafe:"))?.split(":")[1];
+  if (resubmitId) { await bot.onCallback(svcb(`svsafe:${resubmitId}`)); await bot.onCallback(svcb(`svsafe-none:${resubmitId}`)); }
   check("возвращённый случай отправлен повторно", store.get(`students/UIDSV/cases/${caseId}`).status === "submitted");
 
   // Затем создаём ещё два случая.
@@ -713,8 +714,8 @@ const cbq = (data) => ({ id: "cb", data, message: { chat: { id: CHAT_ID } } });
     for (let i = 0; i < COURSE.caseFields.length; i++) {
       await bot.onMessage(svmsg("Подробный ответ на этот шаг разбора случая, достаточно длинный чтобы наставник понял без переспрашивания."));
     }
-    const id = buttons().find((b) => String(b).startsWith("svs:"))?.split(":")[1];
-    if (id) { ids.push(id); await bot.onCallback(svcb(`svs:${id}`)); }
+    const id = buttons().find((b) => String(b).startsWith("svsafe:"))?.split(":")[1];
+    if (id) { ids.push(id); await bot.onCallback(svcb(`svsafe:${id}`)); await bot.onCallback(svcb(`svsafe-none:${id}`)); }
   }
   check("создано три случая", ids.length === 3, "создано " + ids.length);
 

@@ -18,12 +18,12 @@
   <div id="site-footer"></div>
 
   <script type="module">
-    import { renderHeader, renderFooter, showLoadError } from "../js/layout.js?v=43";
-    import { t, getLang } from "../js/i18n.js?v=45";
-    import { allAssignments } from "../js/assignments-data.js?v=15";
-    import { renderAssignments } from "../js/assignments-ui.js?v=12";
-    import { ROOT_GROUPS } from "../js/case-form.js?v=3";
-    import { watchAuth, getStudentProfile, isAdmin } from "../../integration/auth.js?v=16";
+    import { renderHeader, renderFooter, showLoadError } from "../js/layout.js?v=44";
+    import { t, getLang } from "../js/i18n.js?v=47";
+    import { allAssignments } from "../js/assignments-data.js?v=17";
+    import { renderAssignments } from "../js/assignments-ui.js?v=13";
+    import { ROOT_GROUPS } from "../js/case-form.js?v=4";
+    import { watchAuth, getStudentProfile, isAdmin } from "../../integration/auth.js?v=17";
     import { getAcademicProfile, listAcademicPracticeRecords, submitAcademicPracticeRecord } from "../../integration/academic.js?v=3";
     import { withBase } from "../js/base-path.js?v=6";
 
@@ -76,16 +76,21 @@
         <h2 style="margin-top:0;">${esc(t("practice.record"))} — ${esc(stageName(stage))}</h2>
         <form id="practice-form">
           <input type="hidden" id="revision-of" value="">
+          <fieldset><legend>${esc(t("practice.safetyTitle"))}</legend><p class="form-note">${esc(t("practice.safetyNote"))}</p>
           <label for="root-group"><b>${esc(t("practice.rootGroup"))}</b></label>
           <select id="root-group" required>
             <option value="">—</option>
             ${ROOT_GROUPS.map((group) => `<option value="${esc(group.id)}">${esc(group.label)}</option>`).join("")}
           </select>
-          ${stage >= 2 ? `<label class="check-line"><input type="checkbox" id="consent" required> ${esc(t("practice.consent"))}</label>` : ""}
-          ${stage === 3 ? `<label class="check-line"><input type="checkbox" id="full-cycle" required> ${esc(t("practice.fullCycle"))}</label>` : ""}
+          <label class="check-line"><input type="checkbox" id="safety-screened" required> ${esc(t("practice.screened"))}</label>
+          <label class="check-line"><input type="checkbox" id="red-flags-present"> ${esc(t("practice.redFlagsPresent"))}</label>
+          <label for="red-flag-action">${esc(t("practice.redFlagAction"))}</label>
+          <select id="red-flag-action" required><option value="none">${esc(t("practice.actionNone"))}</option><option value="referral">${esc(t("practice.actionReferral"))}</option><option value="stopped">${esc(t("practice.actionStopped"))}</option><option value="emergency">${esc(t("practice.actionEmergency"))}</option></select>
           <label for="red-flags"><b>${esc(t("practice.redFlags"))}</b></label>
-          <textarea id="red-flags" rows="3"></textarea>
-          <label class="check-line"><input type="checkbox" id="ignored-flag"> ${esc(t("practice.ignoredFlag"))}</label>
+          <textarea id="red-flags" rows="3" minlength="10" required placeholder="${esc(t("practice.actionNone"))}"></textarea>
+          ${stage >= 2 ? `<label class="check-line"><input type="checkbox" id="consent" required> ${esc(t("practice.consent"))}</label><label class="check-line"><input type="checkbox" id="consent-explained" required> ${esc(t("practice.consentExplained"))}</label><label class="check-line"><input type="checkbox" id="can-stop" required> ${esc(t("practice.canStop"))}</label>` : ""}
+          ${stage === 3 ? `<label class="check-line"><input type="checkbox" id="full-cycle" required> ${esc(t("practice.fullCycle"))}</label><label class="check-line"><input type="checkbox" id="anonymized" required> ${esc(t("practice.anonymized"))}</label>` : ""}
+          <label class="check-line"><input type="checkbox" id="no-guarantee" required> ${esc(t("practice.noGuarantee"))}</label></fieldset>
           <label for="practice-result"><b>${esc(t("practice.result"))}</b></label>
           <textarea id="practice-result" rows="4" required placeholder="${esc(t("practice.resultHint"))}"></textarea>
           <label for="practice-details">${esc(t("practice.details"))}</label>
@@ -126,17 +131,27 @@
         full: !!currentProfile?.fullAccess,
       });
       root.querySelector("#practice-form")?.addEventListener("submit", submitRecord);
+      root.querySelector("#red-flags-present")?.addEventListener("change", (event) => {
+        if (event.target.checked && root.querySelector("#red-flag-action").value === "none") root.querySelector("#red-flag-action").value = "referral";
+      });
       root.querySelectorAll("[data-revise]").forEach((button) => button.addEventListener("click", () => {
         const record = records.find((item) => item.id === button.dataset.revise);
         if (!record) return;
         root.querySelector("#revision-of").value = record.id;
         root.querySelector("#root-group").value = record.rootGroup || "";
-        root.querySelector("#red-flags").value = record.redFlags?.text || "";
+        const safety = record.safety || {};
+        root.querySelector("#safety-screened").checked = safety.redFlagsScreened === true;
+        root.querySelector("#red-flags-present").checked = safety.redFlagsPresent === true;
+        root.querySelector("#red-flag-action").value = safety.redFlagAction || "none";
+        root.querySelector("#red-flags").value = safety.redFlagDetails || record.redFlags?.text || "";
         root.querySelector("#practice-result").value = record.result || "";
         root.querySelector("#practice-details").value = record.fields?.details || "";
-        root.querySelector("#consent").checked = record.consent === true;
-        root.querySelector("#full-cycle").checked = record.fullCycle === true;
-        root.querySelector("#ignored-flag").checked = record.redFlagIgnored === true;
+        if (root.querySelector("#consent")) root.querySelector("#consent").checked = record.consent === true;
+        if (root.querySelector("#consent-explained")) root.querySelector("#consent-explained").checked = safety.consentExplained === true;
+        if (root.querySelector("#can-stop")) root.querySelector("#can-stop").checked = safety.canStop === true;
+        if (root.querySelector("#full-cycle")) root.querySelector("#full-cycle").checked = record.fullCycle === true;
+        if (root.querySelector("#anonymized")) root.querySelector("#anonymized").checked = safety.anonymized === true;
+        root.querySelector("#no-guarantee").checked = safety.noGuarantee === true;
         root.querySelector("#practice-form-card").scrollIntoView({ behavior: "smooth" });
       }));
     }
@@ -154,8 +169,16 @@
           rootGroup: document.getElementById("root-group").value,
           consent: document.getElementById("consent")?.checked === true,
           fullCycle: document.getElementById("full-cycle")?.checked === true,
-          redFlags: { text: document.getElementById("red-flags").value.trim() },
-          redFlagIgnored: document.getElementById("ignored-flag").checked,
+          safety: {
+            redFlagsScreened: document.getElementById("safety-screened").checked,
+            redFlagsPresent: document.getElementById("red-flags-present").checked,
+            redFlagAction: document.getElementById("red-flag-action").value,
+            redFlagDetails: document.getElementById("red-flags").value.trim(),
+            consentExplained: document.getElementById("consent-explained")?.checked === true,
+            canStop: document.getElementById("can-stop")?.checked === true,
+            noGuarantee: document.getElementById("no-guarantee").checked,
+            anonymized: document.getElementById("anonymized")?.checked === true,
+          },
           result: document.getElementById("practice-result").value.trim(),
           fields: { details: document.getElementById("practice-details").value.trim() },
           revisionOf: document.getElementById("revision-of").value || null,

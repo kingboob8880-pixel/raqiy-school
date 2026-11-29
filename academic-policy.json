@@ -1,7 +1,7 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "courseRevision": "zaxab-2026",
-  "policyVersion": "academic-v1",
+  "policyVersion": "academic-v2",
   "authorApproval": {
     "criticalQuestions": false,
     "practiceTasksModules8And9": false,
@@ -103,5 +103,16 @@
     "intervalsDays": [1, 7, 30, 90],
     "failureResetDays": 1,
     "maintenanceDays": 90
+  },
+  "safety": {
+    "minRedFlagDetails": 10,
+    "redFlagActions": ["none", "referral", "stopped", "emergency"],
+    "safeRedFlagActions": ["referral", "stopped", "emergency"],
+    "requireConsentExplanation": true,
+    "requireStopRight": true,
+    "requireNoGuarantee": true,
+    "requireAnonymizationFromStage": 3,
+    "requireCaseAnonymization": true,
+    "blockPatientIdentifiers": true
   }
 }

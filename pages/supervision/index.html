@@ -20,11 +20,11 @@
   <div id="site-footer"></div>
 
   <script type="module">
-    import { renderHeader, renderFooter, showToast, showLoadError } from "../js/layout.js?v=43";
-    import { t, getLang } from "../js/i18n.js?v=45";
-    import { CASE_FIELDS, CASES_REQUIRED, CASE_STATUS, ROOT_GROUPS, RUBRIC_COMPONENTS, CRITICAL_GATES, missingFields, assessmentProtocolHtml, assessmentProtocolPayload } from "../js/case-form.js?v=3";
-    import { watchAuth, getStudentProfile, isStaff } from "../../integration/auth.js?v=16";
-    import { watchCases, listPendingCases, listStudentCases } from "../../integration/firestore.js?v=31";
+    import { renderHeader, renderFooter, showToast, showLoadError } from "../js/layout.js?v=44";
+    import { t, getLang } from "../js/i18n.js?v=47";
+    import { CASE_FIELDS, CASES_REQUIRED, CASE_STATUS, ROOT_GROUPS, RUBRIC_COMPONENTS, CRITICAL_GATES, missingFields, assessmentProtocolHtml, assessmentProtocolPayload } from "../js/case-form.js?v=4";
+    import { watchAuth, getStudentProfile, isStaff } from "../../integration/auth.js?v=17";
+    import { watchCases, listPendingCases, listStudentCases } from "../../integration/firestore.js?v=32";
     import { getAcademicProfile, saveAcademicCase, createAcademicAssessment, listAcademicAssessments } from "../../integration/academic.js?v=3";
     import { withBase } from "../js/base-path.js?v=6";
 
@@ -52,7 +52,7 @@
     function dropDraft(id) { try { localStorage.removeItem(draftKey(id)); } catch {} }
 
     function renderState() {
-      const accepted = cases.filter((item) => item.status === "accepted").length;
+      const accepted = cases.filter((item) => item.status === "accepted" && item.safetyValidated === true).length;
       const ready = academic?.passport?.[3]?.done === true;
       const passed = academic?.passport?.[4]?.done === true;
       const box = document.getElementById("sv-state");
@@ -72,6 +72,24 @@
       return `<div class="card"><h3>${esc(t("sv.verdict"))}</h3>${assessments.map((item) => `<article class="sv-review__field"><p class="form-note">${esc(item.type)} · ${esc(item.decision)} · ${esc(item.stage)}</p><p>${esc(item.findings)}</p></article>`).join("")}</div>`;
     }
 
+    function caseSafetyHtml(safety) {
+      if (!safety) return `<p class="form-note">${esc(t("sv.safetySummary"))}: —</p>`;
+      return `<div class="card"><h3>${esc(t("sv.safetySummary"))}</h3><p class="form-note">${esc(t("sv.consentConfirmed"))}: ${safety.consentConfirmed ? "✓" : "—"} · ${esc(t("practice.canStop"))}: ${safety.canStop ? "✓" : "—"} · ${esc(t("sv.redFlagsScreened"))}: ${safety.redFlagsScreened ? "✓" : "—"} · ${esc(t("sv.anonymized"))}: ${safety.anonymized ? "✓" : "—"}</p>${safety.redFlagsPresent ? `<p>${esc(t("sv.referralMade"))}: ${safety.referralMade ? "✓" : "—"}<br>${esc(safety.referralDetails || "—")}</p>` : ""}</div>`;
+    }
+
+    function safetyFormHtml(safety = {}) {
+      return `<fieldset><legend>${esc(t("sv.safetyTitle"))}</legend>
+        <label class="check-line"><input type="checkbox" id="case-consent-confirmed" ${safety.consentConfirmed ? "checked" : ""} required> ${esc(t("sv.consentConfirmed"))}</label>
+        <label class="check-line"><input type="checkbox" id="case-can-stop" ${safety.canStop ? "checked" : ""} required> ${esc(t("practice.canStop"))}</label>
+        <label class="check-line"><input type="checkbox" id="case-red-flags-screened" ${safety.redFlagsScreened ? "checked" : ""} required> ${esc(t("sv.redFlagsScreened"))}</label>
+        <label class="check-line"><input type="checkbox" id="case-red-flags-present" ${safety.redFlagsPresent ? "checked" : ""}> ${esc(t("practice.redFlagsPresent"))}</label>
+        <label class="check-line"><input type="checkbox" id="case-referral-made" ${safety.referralMade ? "checked" : ""}> ${esc(t("sv.referralMade"))}</label>
+        <label for="case-referral-details">${esc(t("sv.referralDetails"))}</label><textarea id="case-referral-details" rows="2">${esc(safety.referralDetails || "")}</textarea>
+        <label class="check-line"><input type="checkbox" id="case-anonymized" ${safety.anonymized ? "checked" : ""} required> ${esc(t("sv.anonymized"))}</label>
+        <label class="check-line"><input type="checkbox" id="case-no-guarantee" ${safety.noGuarantee ? "checked" : ""} required> ${esc(t("sv.noGuarantee"))}</label>
+      </fieldset>`;
+    }
+
     function renderForm() {
       const box = document.getElementById("sv-form");
       box.hidden = false;
@@ -80,6 +98,7 @@
       box.innerHTML = `<div class="card"><h2 style="margin-top:0;">${t("sv.formTitle")}</h2><p class="form-note">${t("sv.formNote")}</p>
         <label for="case-root"><b>${esc(t("sv.rootGroup"))}</b></label><select id="case-root">${ROOT_GROUPS.map((group) => `<option value="${group.id}"${editing.rootGroup === group.id ? " selected" : ""}>${esc(group.label)}</option>`).join("")}</select>
         ${CASE_FIELDS.map((field, index) => `<div class="sv-field"><label for="f-${field.key}"><b>${index + 1}. ${esc(field.title)}</b> — ${esc(field.q)}</label><p class="form-note">${esc(field.hint)}</p><textarea id="f-${field.key}" data-key="${field.key}" rows="4" placeholder="${esc(t("sv.min"))} ${field.min}">${esc(editing.fields?.[field.key] || "")}</textarea></div>`).join("")}
+        ${safetyFormHtml(editing.safety)}
         <div class="sv-actions"><button type="button" class="btn btn-outline" id="sv-save">${t("sv.saveDraft")}</button><button type="button" class="btn btn-primary" id="sv-submit">${t("sv.submit")}</button><button type="button" class="btn btn-ghost" id="sv-cancel">${t("common.close")}</button></div><p class="field-error" id="sv-error" hidden></p></div>`;
     }
 
@@ -87,6 +106,30 @@
       const fields = {};
       document.querySelectorAll("#sv-form textarea[data-key]").forEach((element) => { fields[element.dataset.key] = element.value.trim(); });
       return fields;
+    }
+
+    function collectSafety() {
+      return {
+        consentConfirmed: document.getElementById("case-consent-confirmed")?.checked === true,
+        canStop: document.getElementById("case-can-stop")?.checked === true,
+        redFlagsScreened: document.getElementById("case-red-flags-screened")?.checked === true,
+        redFlagsPresent: document.getElementById("case-red-flags-present")?.checked === true,
+        referralMade: document.getElementById("case-referral-made")?.checked === true,
+        referralDetails: document.getElementById("case-referral-details")?.value.trim() || "",
+        anonymized: document.getElementById("case-anonymized")?.checked === true,
+        noGuarantee: document.getElementById("case-no-guarantee")?.checked === true,
+      };
+    }
+
+    function missingSafety(safety) {
+      const missing = [];
+      if (!safety.consentConfirmed) missing.push(t("sv.consentConfirmed"));
+      if (!safety.canStop) missing.push(t("practice.canStop"));
+      if (!safety.redFlagsScreened) missing.push(t("sv.redFlagsScreened"));
+      if (safety.redFlagsPresent && (!safety.referralMade || safety.referralDetails.length < 10)) missing.push(t("sv.referralDetails"));
+      if (!safety.anonymized) missing.push(t("sv.anonymized"));
+      if (!safety.noGuarantee) missing.push(t("sv.noGuarantee"));
+      return missing;
     }
 
     function closeForm() {
@@ -111,7 +154,7 @@
 
     document.addEventListener("input", (event) => {
       if (!editing || !event.target.closest("#sv-form")) return;
-      writeDraft(editing.id, { fields: collect(), rootGroup: document.getElementById("case-root")?.value });
+      writeDraft(editing.id, { fields: collect(), rootGroup: document.getElementById("case-root")?.value, safety: collectSafety() });
     });
 
     document.addEventListener("click", async (event) => {
@@ -120,14 +163,14 @@
         const item = cases.find((entry) => entry.id === edit.dataset.edit);
         if (!item) return;
         const draft = readDraft(item.id);
-        editing = { id: item.id, fields: draft?.fields || item.fields || {}, rootGroup: draft?.rootGroup || item.rootGroup };
+        editing = { id: item.id, fields: draft?.fields || item.fields || {}, rootGroup: draft?.rootGroup || item.rootGroup, safety: draft?.safety || item.safety };
         renderForm();
         return;
       }
       if (event.target.id === "sv-new" && !adminUid) {
         await withBusy(event.target, async () => {
           const id = `draft-${crypto.randomUUID()}`;
-          editing = { id: null, localId: id, fields: {}, rootGroup: null };
+          editing = { id: null, localId: id, fields: {}, rootGroup: null, safety: {} };
           renderForm();
         });
         return;
@@ -137,9 +180,10 @@
         await withBusy(event.target, async () => {
           const fields = collect();
           const rootGroup = document.getElementById("case-root").value;
-          const result = await saveAcademicCase({ caseId: editing.id, fields, rootGroup, submit: false });
+          const safety = collectSafety();
+          const result = await saveAcademicCase({ caseId: editing.id, fields, rootGroup, safety, submit: false });
           editing.id = result.caseId;
-          writeDraft(result.caseId, { fields, rootGroup });
+          writeDraft(result.caseId, { fields, rootGroup, safety });
           showToast(t("sv.saved"));
           await refreshCases();
           closeForm();
@@ -151,8 +195,10 @@
         const missing = missingFields(fields);
         const error = document.getElementById("sv-error");
         if (missing.length) { error.textContent = `${t("sv.notFilled")}: ${missing.map((field) => field.title).join(", ")}`; error.hidden = false; return; }
+        const safetyMissing = missingSafety(collectSafety());
+        if (safetyMissing.length) { error.textContent = `${t("sv.safetyTitle")}: ${safetyMissing.join(", ")}`; error.hidden = false; return; }
         await withBusy(event.target, async () => {
-          const result = await saveAcademicCase({ caseId: editing.id, fields, rootGroup: document.getElementById("case-root").value, submit: true });
+          const result = await saveAcademicCase({ caseId: editing.id, fields, rootGroup: document.getElementById("case-root").value, safety: collectSafety(), submit: true });
           dropDraft(editing.id || editing.localId);
           showToast(t("sv.sent"));
           await refreshCases();
@@ -183,7 +229,7 @@
       list.innerHTML = pending.map((item) => `<button type="button" class="card sv-queue-item" data-open="${esc(item.uid)}|${esc(item.id)}"><span class="sv-queue-item__name">${esc(item.name)}</span><span class="sv-queue-item__meta">${esc(t("sv.caseN"))} ${esc(item.n)}</span></button>`).join("");
     }
 
-    function rubricHtml(type, stage, rootGroup) {
+    function rubricHtml(type, stage, rootGroup, legacySafety = false) {
       const needsRubric = ["case_review", "oral_defense", "observed_session"].includes(type);
       return `<label for="assessment-type"><b>${esc(t("sv.assessmentType"))}</b></label><select id="assessment-type">${[
         ["case_review", t("sv.caseReview")], ["oral_defense", t("sv.oralDefense")], ["observed_session", t("sv.observedSession")], ["reading_check", t("sv.readingCheck")], ["safety_check", t("sv.safetyCheck")], ["consent_check", t("sv.consentCheck")], ["code_acknowledgment", t("sv.codeAck")],
@@ -193,7 +239,8 @@
       <div data-rubric ${needsRubric ? "" : "hidden"}><h3>${esc(t("sv.rubric"))}</h3>${RUBRIC_COMPONENTS.map((component) => `<label>${esc(component.label)}<select data-score="${component.id}">${[0, 1, 2, 3].map((score) => `<option value="${score}">${score}</option>`).join("")}</select></label>`).join("")}<h3>${esc(t("sv.criticalGates"))}</h3>${CRITICAL_GATES.map((gate) => `<label class="check-line"><input type="checkbox" data-gate="${gate.id}"> ${esc(gate.label)}</label>`).join("")}</div>
       ${assessmentProtocolHtml(type, t)}
       <label for="assessment-findings"><b>${esc(t("sv.findings"))}</b></label><textarea id="assessment-findings" rows="5"></textarea>
-      <label class="check-line"><input type="checkbox" id="assessment-attested"> ${esc(t("sv.attestation"))}</label>`;
+      <label class="check-line"><input type="checkbox" id="assessment-attested"> ${esc(t("sv.attestation"))}</label>
+      ${legacySafety ? `<label class="check-line"><input type="checkbox" id="assessment-legacy-safety"> ${esc(t("sv.legacySafetyAttested"))}</label>` : ""}`;
     }
 
     async function renderCase(studentUid, caseId) {
@@ -212,12 +259,12 @@
         current = all.find((item) => item.id === caseId);
       } catch (error) { console.warn(error); showLoadError(form); return; }
       if (!current) { form.innerHTML = `<p class="field-error">${t("sv.caseGone")}</p>`; return; }
-      form.innerHTML = `<article class="card"><header class="sv-review__head"><h2 style="margin:0;">${esc(student?.name || student?.email || studentUid)}</h2><p class="form-note">${esc(t("sv.caseN"))} ${current.n} · ${esc(CASE_STATUS[current.status]?.label || current.status)}</p></header>${CASE_FIELDS.map((field) => `<section class="sv-review__field"><h3>${esc(field.title)}</h3><p>${esc(current.fields?.[field.key] || "—")}</p></section>`).join("")}<div class="sv-review__verdict">${rubricHtml("case_review", 4, current.rootGroup)}<p class="field-error" id="assessment-error" hidden></p><div class="hero-actions"><button type="button" class="btn btn-primary" id="assessment-accept">${t("sv.accept")}</button><button type="button" class="btn btn-outline" id="assessment-return">${t("sv.return")}</button></div></div></article>`;
+      form.innerHTML = `<article class="card"><header class="sv-review__head"><h2 style="margin:0;">${esc(student?.name || student?.email || studentUid)}</h2><p class="form-note">${esc(t("sv.caseN"))} ${current.n} · ${esc(CASE_STATUS[current.status]?.label || current.status)}</p></header>${CASE_FIELDS.map((field) => `<section class="sv-review__field"><h3>${esc(field.title)}</h3><p>${esc(current.fields?.[field.key] || "—")}</p></section>`).join("")}${caseSafetyHtml(current.safety)}<div class="sv-review__verdict">${rubricHtml("case_review", 4, current.rootGroup, current.legacyUnverified === true || current.safetyCheckValid !== true)}<p class="field-error" id="assessment-error" hidden></p><div class="hero-actions"><button type="button" class="btn btn-primary" id="assessment-accept">${t("sv.accept")}</button><button type="button" class="btn btn-outline" id="assessment-return">${t("sv.return")}</button></div></div></article>`;
       const decide = async (decision) => {
         const type = document.getElementById("assessment-type").value;
         const scores = Object.fromEntries([...form.querySelectorAll("[data-score]")].map((element) => [element.dataset.score, Number(element.value)]));
         const criticalGates = Object.fromEntries([...form.querySelectorAll("[data-gate]")].map((element) => [element.dataset.gate, element.checked]));
-        const protocol = assessmentProtocolPayload(form);
+        const protocol = { ...assessmentProtocolPayload(form), legacySafetyAttested: document.getElementById("assessment-legacy-safety")?.checked === true };
         const findings = document.getElementById("assessment-findings").value.trim();
         const attested = document.getElementById("assessment-attested").checked;
         const error = document.getElementById("assessment-error");

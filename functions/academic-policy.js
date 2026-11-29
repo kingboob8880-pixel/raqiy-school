@@ -176,6 +176,119 @@ function evaluateMasterTrack(track, nowMs = Date.now(), policy = POLICY) {
   };
 }
 
+function safetyText(value, max = 3000) {
+  return String(value || "").trim().slice(0, max);
+}
+
+function isValidDateKey(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const time = Date.parse(value);
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
+}
+
+function patientIdentifierKinds(value) {
+  const text = safetyText(value, 50000);
+  const kinds = [];
+  if (/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(text)) kinds.push("email");
+  if (/\+\d{1,3}[\s()-]*\d(?:[\s()-]*\d){8,}/.test(text)
+    || /\b\d{10}\b/.test(text)
+    || /\b\d{3}[\s-]\d{3}[\s-]\d{2}[\s-]\d{2}\b/.test(text)) kinds.push("phone");
+  if (/(?:паспорт|снилс|инн)\s*[:№]?\s*[\d\s]{4,}/i.test(text)) kinds.push("document-number");
+  if (/(?:^|[\s(])(?:имя|фамилия|отчество|фио)\s*[:—–-]\s*(?!не указано|нет\b|обезличен)[А-ЯЁA-Z][а-яёa-z-]+/i.test(text)) kinds.push("patient-name");
+  if (/(?:^|[\s(])(?:дата рождения|др\.?)\s*[:—–-]?\s*\d{1,2}[./-]\d{1,2}[./-]\d{2,4}/i.test(text)) kinds.push("birth-date");
+  if (/(?:^|[\s(])(?:ул\.|улица|просп\.|проспект|кв\.|квартира|адрес)\s*[:—–-]\s*(?!не указан|нет\b|обезличен)[А-ЯЁA-Z0-9]/i.test(text)) kinds.push("address");
+  if (/(?:^|\s)@[A-Za-z0-9_]{5,}\b/.test(text) || /(?:^|\s)t\.me\/[A-Za-z0-9_]{5,}\b/i.test(text)) kinds.push("social-handle");
+  return kinds;
+}
+
+function validatePracticeSafety(input = {}, policy = POLICY) {
+  const cfg = policy.safety;
+  const stage = Number(input.stage);
+  const safety = input.safety && typeof input.safety === "object" ? input.safety : {};
+  const errors = [];
+  const redFlagsPresent = safety.redFlagsPresent === true;
+  const redFlagAction = safetyText(safety.redFlagAction, 30);
+  const redFlagDetails = safetyText(safety.redFlagDetails, 3000);
+  if (safety.redFlagsScreened !== true) errors.push("red-flags-not-screened");
+  if (redFlagDetails.length < cfg.minRedFlagDetails) errors.push("red-flag-details-required");
+  if (!cfg.redFlagActions.includes(redFlagAction)) errors.push("red-flag-action-required");
+  if (redFlagsPresent && !cfg.safeRedFlagActions.includes(redFlagAction)) errors.push("red-flag-referral-required");
+  if (stage >= 2 && input.consent !== true) errors.push("consent-required");
+  if (stage >= 2 && cfg.requireConsentExplanation && safety.consentExplained !== true) errors.push("consent-not-explained");
+  if (stage >= 2 && cfg.requireStopRight && safety.canStop !== true) errors.push("stop-right-not-confirmed");
+  if (cfg.requireNoGuarantee && safety.noGuarantee !== true) errors.push("no-guarantee-not-confirmed");
+  if (stage >= cfg.requireAnonymizationFromStage && safety.anonymized !== true) errors.push("anonymization-required");
+  const identifierKinds = cfg.blockPatientIdentifiers
+    ? patientIdentifierKinds(`${input.result || ""}\n${input.details || ""}\n${redFlagDetails}`)
+    : [];
+  if (identifierKinds.length) errors.push("patient-identifiers-found");
+  return {
+    valid: errors.length === 0,
+    errors,
+    identifierKinds,
+    safety: {
+      redFlagsScreened: safety.redFlagsScreened === true,
+      redFlagsPresent,
+      redFlagDetails,
+      redFlagAction,
+      consentExplained: safety.consentExplained === true,
+      canStop: safety.canStop === true,
+      noGuarantee: safety.noGuarantee === true,
+      anonymized: safety.anonymized === true,
+      redFlagIgnored: redFlagsPresent && !cfg.safeRedFlagActions.includes(redFlagAction),
+    },
+  };
+}
+
+function validateCaseSafety(input = {}, policy = POLICY) {
+  const cfg = policy.safety;
+  const safety = input.safety && typeof input.safety === "object" ? input.safety : {};
+  const fields = input.fields && typeof input.fields === "object" ? input.fields : {};
+  const errors = [];
+  const redFlagsPresent = safety.redFlagsPresent === true;
+  const referralDetails = safetyText(safety.referralDetails, 3000);
+  if (safety.consentConfirmed !== true) errors.push("consent-not-confirmed");
+  if (cfg.requireStopRight && safety.canStop !== true) errors.push("stop-right-not-confirmed");
+  if (safety.redFlagsScreened !== true) errors.push("red-flags-not-screened");
+  if (redFlagsPresent && safety.referralMade !== true) errors.push("red-flag-referral-required");
+  if (redFlagsPresent && referralDetails.length < cfg.minRedFlagDetails) errors.push("referral-details-required");
+  if (cfg.requireCaseAnonymization && safety.anonymized !== true) errors.push("anonymization-required");
+  if (cfg.requireNoGuarantee && safety.noGuarantee !== true) errors.push("no-guarantee-not-confirmed");
+  const identifierKinds = cfg.blockPatientIdentifiers ? patientIdentifierKinds(`${JSON.stringify(fields)}\n${referralDetails}`) : [];
+  if (identifierKinds.length) errors.push("patient-identifiers-found");
+  return {
+    valid: errors.length === 0,
+    errors,
+    identifierKinds,
+    safety: {
+      consentConfirmed: safety.consentConfirmed === true,
+      canStop: safety.canStop === true,
+      redFlagsScreened: safety.redFlagsScreened === true,
+      redFlagsPresent,
+      referralMade: safety.referralMade === true,
+      referralDetails,
+      anonymized: safety.anonymized === true,
+      noGuarantee: safety.noGuarantee === true,
+    },
+  };
+}
+
+function validateAssignmentEvidence(assignment, payload, nowMs = Date.now(), policy = POLICY) {
+  const errors = [];
+  const today = new Date(Number(nowMs)).toISOString().slice(0, 10);
+  const days = Array.isArray(payload?.days) ? payload.days : [];
+  const notes = Array.isArray(payload?.notes) ? payload.notes : [];
+  if (days.some((day) => !isValidDateKey(day))) errors.push("invalid-practice-date");
+  if (days.some((day) => isValidDateKey(day) && day > today)) errors.push("future-practice-date");
+  if (notes.some((note) => note?.d && (!isValidDateKey(note.d) || note.d > today))) errors.push("invalid-note-date");
+  if (assignment?.type === "daily" && new Set(days).size < Number(assignment.days || 0)) errors.push("missing-practice-days");
+  if (Array.isArray(assignment?.steps) && assignment.steps.length && Number(payload?.step || 0) !== assignment.steps.length) errors.push("incomplete-assignment-steps");
+  if (Array.isArray(assignment?.steps) && Number(payload?.step || 0) > assignment.steps.length) errors.push("too-many-steps");
+  if (assignment?.counter?.targets && !assignment.counter.targets.includes(Number(payload?.target || 0))) errors.push("invalid-counter-target");
+  if (assignment?.counter?.targets && Number(payload?.count || 0) < Number(payload?.target || 0)) errors.push("counter-target-not-reached");
+  return { valid: errors.length === 0, errors, today };
+}
+
 function calibrationMatches(reference, candidate, policy = POLICY) {
   const refScores = reference?.scores || {};
   const candScores = candidate?.scores || {};
@@ -203,5 +316,9 @@ module.exports = {
   evaluatePassportStage,
   nextRepetition,
   evaluateMasterTrack,
+  patientIdentifierKinds,
+  validatePracticeSafety,
+  validateCaseSafety,
+  validateAssignmentEvidence,
   calibrationMatches,
 };

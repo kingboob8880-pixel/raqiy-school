@@ -73,7 +73,11 @@ Authentication → Settings → Authorized domains → добавить доме
 4. Сделать backup и выполнить `node migrate-academic-v1.mjs --apply`. Скрипт
    сохраняет студентов, профили, случаи и credentials, а перед записью создаёт
    Admin-SDK-only документ в `migrationBackups/`.
-5. Перевести сайт и Telegram на callables, проверить shadow validation без выдачи
+5. Учесть cutover на `academic-v2` (schema 2): проходы по старому bank/policy,
+   задания и наставнические оценки старой политики не засчитываются в текущий
+   профиль. Их нужно пересдать или подтвердить заново; legacy-записи практики и
+   случаев принимаются только через отдельную safety-аттестацию наставника.
+6. Перевести сайт и Telegram на callables, проверить shadow validation без выдачи
    новых credentials, откалибровать наставника и только затем включить
    `authorApproval.credentialIssuance` в `academic-policy.json`.
 

@@ -54,7 +54,7 @@ test("built public contains bounded previews and no server answer bank", () => {
 });
 
 test("service worker purges old caches and bypasses protected content", () => {
-  assert.match(sw, /const VERSION = "v4"/);
+  assert.match(sw, /const VERSION = "v5"/);
   assert.ok(sw.includes('"/content/exams/"'));
   assert.ok(sw.includes('BASE + "content/"'));
 });

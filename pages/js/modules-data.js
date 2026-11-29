@@ -1,4 +1,4 @@
-import { ASSIGNMENTS, assignmentAcademicMeta } from "./assignments-data.js?v=15";
+import { ASSIGNMENTS, assignmentAcademicMeta } from "./assignments-data.js?v=17";
 
 // Структурные данные навигации курса — НЕ религиозный контент (сам текст в content/).
 // Единый источник для оглавления модулей (дорожка-путь), детальных страниц модулей

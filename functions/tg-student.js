@@ -673,7 +673,7 @@ async function loadCases(uid) {
 async function screenSupervision(s) {
   const need = COURSE.casesRequired || 3;
   const cases = await loadCases(s.uid);
-  const accepted = cases.filter((c) => c.status === "accepted" && c.legacyUnverified !== true).length;
+  const accepted = cases.filter((c) => c.status === "accepted" && c.legacyUnverified !== true && c.safetyValidated === true).length;
   const passed = s.academicProfile?.passport?.[4]?.done === true;
 
   // Супервизия — финал курса. Пускать в неё раньше времени значит
@@ -778,7 +778,7 @@ async function caseReview(s, caseId) {
     if (missing.length) {
       rows.push([{ text: `✏️ Заполнить (осталось ${missing.length})`, callback_data: `svf:${caseId}:${missing[0]}` }]);
     } else {
-      rows.push([{ text: "📨 Отправить наставнику", callback_data: `svs:${caseId}` }]);
+      rows.push([{ text: "📨 Проверить безопасность и отправить", callback_data: `svsafe:${caseId}` }]);
     }
     rows.push([{ text: "✏️ Править с начала", callback_data: `svf:${caseId}:0` }]);
   }
@@ -786,7 +786,19 @@ async function caseReview(s, caseId) {
   await sendLong(s.chatId, out.join("\n"), rows);
 }
 
-async function caseSubmit(s, caseId) {
+async function caseSafety(s, caseId) {
+  await send(s.chatId, [
+    "<b>Проверка безопасности случая</b>",
+    "Подтверждаю: согласие объяснено, пациент может остановить сеанс, я действую с полной убеждённостью, что при правильном применении лечения исцеление приходит по воле Аллаха; срок назначает Аллах. Запись обезличена.",
+    "Рукья не заменяет медицинскую помощь. Если были красные флаги — сеанс остановлен и человек направлен к врачу.",
+  ].join("\n\n"), [
+    [{ text: "Красных флагов не было", callback_data: `svsafe-none:${caseId}` }],
+    [{ text: "Были — направил к врачу", callback_data: `svsafe-referral:${caseId}` }],
+    [{ text: "Назад", callback_data: `svc:${caseId}` }],
+  ]);
+}
+
+async function caseSubmit(s, caseId, safety) {
   const ref = deps.db.doc(`students/${s.uid}/cases/${caseId}`);
   const snap = await ref.get();
   if (!snap.exists) return;
@@ -795,7 +807,8 @@ async function caseSubmit(s, caseId) {
   const missing = COURSE.caseFields.filter((f) => String(c.fields?.[f.key] || "").trim().length < f.min);
   if (missing.length) { await send(s.chatId, "Ещё не всё заполнено."); return caseReview(s, caseId); }
 
-  await deps.academic.saveCase(s.uid, { caseId, fields: c.fields, rootGroup: c.rootGroup, submit: true });
+  if (!safety) { await caseSafety(s, caseId); return; }
+  await deps.academic.saveCase(s.uid, { caseId, fields: c.fields, rootGroup: c.rootGroup, safety, submit: true });
   await send(s.chatId, [
     `📨 Случай ${c.n} отправлен наставнику.`, "",
     "Он прочитает и ответит: примет или вернёт с замечанием. Ответ придёт сюда.",
@@ -1114,6 +1127,21 @@ async function onMessage(msg) {
     const [, caseId, idx] = aw.split(":");
     return caseAnswer(s, caseId, Number(idx), text);
   }
+  if (aw?.startsWith?.("case-referral:")) {
+    const caseId = aw.slice("case-referral:".length);
+    if (text.length < 10) { await send(s.chatId, "Опишите принятые меры подробнее — хотя бы 10 знаков."); return; }
+    await setState(s.chatId, {});
+    return caseSubmit(s, caseId, {
+      consentConfirmed: true,
+      canStop: true,
+      redFlagsScreened: true,
+      redFlagsPresent: true,
+      referralMade: true,
+      referralDetails: text,
+      anonymized: true,
+      noGuarantee: true,
+    });
+  }
 
   if (text === "/menu" || text === "/help") return screenMenu(s);
   if (text === "/today") return screenToday(s);
@@ -1170,7 +1198,16 @@ async function onCallback(cb) {
       case "svnew": await ack(cb.id); return caseNew(s);
       case "svc":  await ack(cb.id); return caseReview(s, rest[0]);
       case "svf":  await ack(cb.id); return caseAsk(s, rest[0], Number(rest[1]));
-      case "svs":  await ack(cb.id); return caseSubmit(s, rest[0]);
+      case "svsafe": await ack(cb.id); return caseSafety(s, rest[0]);
+      case "svsafe-none": await ack(cb.id); return caseSubmit(s, rest[0], {
+        consentConfirmed: true, canStop: true, redFlagsScreened: true, redFlagsPresent: false,
+        referralMade: false, referralDetails: "", anonymized: true, noGuarantee: true,
+      });
+      case "svsafe-referral":
+        await ack(cb.id);
+        await setState(chatId, { awaiting: `case-referral:${rest[0]}` });
+        return send(chatId, "Что именно сделано при красных флагах? Напишите направление к врачу, остановку сеанса или экстренные меры.");
+      case "svs": await ack(cb.id); return caseSafety(s, rest[0]);
       default: await ack(cb.id);
     }
   } catch (e) {

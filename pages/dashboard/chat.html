@@ -78,17 +78,17 @@
   <div id="site-footer"></div>
 
   <script type="module">
-    import { renderHeader, renderFooter, showToast } from "../js/layout.js?v=43";
-    import { t, getLang } from "../js/i18n.js?v=45";
-    import { watchAuth, isAdmin } from "../../integration/auth.js?v=16";
+    import { renderHeader, renderFooter, showToast } from "../js/layout.js?v=44";
+    import { t, getLang } from "../js/i18n.js?v=47";
+    import { watchAuth, isAdmin } from "../../integration/auth.js?v=17";
     import {
       listStudents, sendMessage, sendMediaMessage, watchMessages, markThreadRead,
       watchThreadSummary, editMessage, deleteMessage, computeOverallProgress,
-    } from "../../integration/firestore.js?v=31";
+    } from "../../integration/firestore.js?v=32";
     import {
       renderMessages, wireChatForm, scrollToBottom, wireVoicePlayers,
       wireMessageActions, mediaBarHtml, wireScrollDown,
-    } from "../js/chat-ui.js?v=15";
+    } from "../js/chat-ui.js?v=16";
 
     renderHeader("admin");
     renderFooter();
