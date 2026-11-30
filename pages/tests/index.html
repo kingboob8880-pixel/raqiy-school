@@ -26,6 +26,7 @@
     import { t, getLang, moduleTitle, lessonTitle, localLevel } from "../js/i18n.js?v=48";
     import { watchAuth, getStudentProfile } from "../../integration/auth.js?v=17";
     import { getAcademicProfile } from "../../integration/academic.js?v=4";
+    import { getBrowserExamResults, provisionalLearning } from "../../integration/firestore.js?v=33";
     import { withBase } from "../js/base-path.js?v=6";
 
     renderHeader("learn");
@@ -236,7 +237,13 @@
       try {
         const profile = await getStudentProfile(user.uid);
         let learning = { modules: {}, bookPasses: {}, moduleExamPasses: {}, assignmentPasses: {}, passport: {}, credentials: [] };
-        try { learning = await getAcademicProfile(user.uid); } catch (err) { console.warn("academic profile unavailable; gates fail closed", err); }
+        try { learning = await getAcademicProfile(user.uid); }
+        catch (err) {
+          // Список тестов должен работать и без сервера проверки: статусы берём
+          // из результатов, уже проверенных в браузере.
+          console.warn("academic profile unavailable; using browser exam results", err);
+          learning = provisionalLearning(await getBrowserExamResults(user.uid));
+        }
         render(learning);
       } catch (err) {
         console.warn("tests: профиль не загрузился", err);

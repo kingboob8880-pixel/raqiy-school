@@ -10,7 +10,7 @@ import {
   writeBatch, getCountFromServer, limit,
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { db, storage } from "./firebase-init.js?v=3";
-import { MODULES } from "../pages/js/modules-data.js?v=60";
+import { MODULES, bookKey } from "../pages/js/modules-data.js?v=60";
 import {
   ref, uploadBytes, getDownloadURL,
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-storage.js";
@@ -575,4 +575,75 @@ export async function listPendingCases() {
 export async function listStudentCases(uid) {
   const snap = await getDocs(query(collection(db, "students", uid, "cases"), orderBy("n", "asc")));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+// ---------------------------------------------------------------------------
+// Предварительные результаты экзаменов (режим без сервера проверки).
+//
+// Почему появилось. Академические callable-функции живут в Cloud Functions, а
+// проект школы на тарифе Spark — Functions туда не разворачиваются вовсе.
+// Пока сервер не поднят, ученик не мог ни сдать экзамен, ни открыть следующий
+// модуль: клиент получал «internal», а гейты закрывались наглухо.
+//
+// Поэтому браузер проверяет ответы сам и складывает результат в отдельную
+// подколлекцию. Это НЕ академическое доказательство: поле mode всегда
+// "browser", коллекция отдельная, сертификат по ней не выдаётся. Когда сервер
+// вернётся, источником истины снова станут его попытки, а эти записи останутся
+// историей для наставника.
+// ---------------------------------------------------------------------------
+
+/** Оценка экзамена, проверенного в браузере.
+ *
+ *  id документа выводится из цели, поэтому пересдача перезаписывает
+ *  предыдущую попытку, а не копит дубликаты. */
+export async function saveBrowserExamResult(uid, kind, targetId, result) {
+  const id = kind === "book" ? `book-${bookKey(targetId)}` : `module-${targetId}`;
+  await setDoc(doc(db, "students", uid, "browserExamResults", id), {
+    kind,
+    targetId,
+    score: result.score,
+    correctCount: result.correctCount,
+    total: result.total,
+    passed: result.passed,
+    mode: "browser",
+    createdAt: serverTimestamp(),
+  });
+}
+
+/** Все предварительные результаты ученика. Пустой список при любой ошибке:
+ *  отсутствие записи — нормальный случай, а не повод блокировать кабинет. */
+export async function getBrowserExamResults(uid) {
+  try {
+    const snap = await getDocs(collection(db, "students", uid, "browserExamResults"));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch (err) {
+    console.warn("getBrowserExamResults", uid, err);
+    return [];
+  }
+}
+
+/** Приводит предварительные результаты к форме академического профиля, чтобы
+ *  существующие гейты (isModuleUnlocked, computeModuleProgress, bookIsDone)
+ *  продолжили работать без сервера. */
+export function provisionalLearning(results) {
+  const learning = {
+    modules: {}, bookPasses: {}, moduleExamPasses: {},
+    assignmentPasses: {}, passport: {}, credentials: [], provisional: true,
+  };
+  for (const item of results || []) {
+    if (!item?.passed) continue;
+    // passedAt — ISO-строка, а не число: её читают и Date.parse, и
+    // daysSincePassed в кабинете, а число там превращается в NaN.
+    const stamp = {
+      score: item.score,
+      passedAt: new Date(item.createdAt?.toMillis?.() || Date.now()).toISOString(),
+    };
+    if (item.kind === "module") {
+      learning.modules[String(item.targetId)] = { moduleExamPass: true, done: true };
+      learning.moduleExamPasses[String(item.targetId)] = stamp;
+    } else if (item.kind === "book") {
+      learning.bookPasses[bookKey(item.targetId)] = stamp;
+    }
+  }
+  return learning;
 }

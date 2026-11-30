@@ -40,7 +40,7 @@
     import { renderAssignments } from "../js/assignments-ui.js?v=13";
     import { withBase } from "../js/base-path.js?v=6";
     import { watchAuth, getStudentProfile, isAdmin } from "../../integration/auth.js?v=17";
-    import { getFullBookContent, getUnderstanding, saveUnderstanding } from "../../integration/firestore.js?v=32";
+    import { getFullBookContent, getUnderstanding, saveUnderstanding, getBrowserExamResults, provisionalLearning } from "../../integration/firestore.js?v=33";
     import { getAcademicProfile } from "../../integration/academic.js?v=4";
 
     renderHeader("learn");
@@ -204,7 +204,14 @@
             return;
           }
           let learning = { modules: {}, bookPasses: {}, moduleExamPasses: {}, assignmentPasses: {}, passport: {}, credentials: [] };
-          try { learning = await getAcademicProfile(user.uid); } catch (err) { console.warn("academic profile unavailable; gates fail closed", err); }
+          try { learning = await getAcademicProfile(user.uid); }
+          catch (err) {
+            // Сервер проверки недоступен (тариф Spark): гейты считаем по
+            // результатам, которые уже проверил браузер. Иначе после сдачи
+            // экзамена модуль 2 всё равно оставался бы закрытым.
+            console.warn("academic profile unavailable; using browser exam results", err);
+            learning = provisionalLearning(await getBrowserExamResults(user.uid));
+          }
           // Module lock check — students cannot access module N+1 until module N is verified.
           // fullAccess открывает контент, но не обходит verified module gate.
           const fullAccess = !!profile?.fullAccess;

@@ -228,7 +228,7 @@
     import { renderHeader, renderFooter, showToast } from "../js/layout.js?v=45";
     import { t, getLang, moduleTitle, localLevel } from "../js/i18n.js?v=49";
     import { watchAuth, getStudentProfile, logout } from "../../integration/auth.js?v=17";
-    import { computeOverallProgress, computeAverageScore, computeStreak, daysSince, watchMessages, markThreadRead, sendMessage, sendMediaMessage, editMessage, deleteMessage, createTelegramLinkCode } from "../../integration/firestore.js?v=32";
+    import { computeOverallProgress, computeAverageScore, computeStreak, daysSince, watchMessages, markThreadRead, sendMessage, sendMediaMessage, editMessage, deleteMessage, createTelegramLinkCode, getBrowserExamResults, provisionalLearning } from "../../integration/firestore.js?v=33";
     import { TELEGRAM_BOT_USERNAME } from "../../integration/firebase-config.js?v=3";
     import { MODULES, bookKey, findNextLesson, computeLevelBadges, computeModuleProgress, computeAchievements, requiredAssignmentsFor, isModuleUnlocked } from "../js/modules-data.js?v=60";
     import { getAcademicProfile, getAcademicMasterTrack, getDueAcademicRepetition, submitAcademicMasterCase } from "../../integration/academic.js?v=4";
@@ -289,9 +289,11 @@
       try { learning = await getAcademicProfile(user.uid); }
       catch (err) {
         console.warn("academic profile unavailable", err);
-        learning = {};
         academicDown = true;
         document.getElementById("academic-down").hidden = false;
+        // Экзамены, проверенные в браузере, показываем как прогресс: без
+        // этого кабинет после сдачи выглядел пустым, хотя ученик ответил.
+        learning = provisionalLearning(await getBrowserExamResults(user.uid));
       }
       document.getElementById("master-root").innerHTML = ROOT_GROUPS.map((group) => `<option value="${group.id}">${group.label}</option>`).join("");
       try {

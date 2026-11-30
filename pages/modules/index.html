@@ -317,6 +317,7 @@
     import { withBase } from "../js/base-path.js?v=6";
     import { watchAuth, getStudentProfile, isAdmin } from "../../integration/auth.js?v=17";
     import { getAcademicProfile } from "../../integration/academic.js?v=4";
+    import { getBrowserExamResults, provisionalLearning } from "../../integration/firestore.js?v=33";
     import { initCommunityFeed, stopCommunityFeed } from "../js/community-feed.js?v=11";
     import { openModuleIntro } from "../js/module-intro.js?v=16";
 
@@ -713,7 +714,13 @@
       } else {
         const [profile, admin] = await Promise.all([getStudentProfile(user.uid), isAdmin(user.uid)]);
         currentProgress = { modules: {}, bookPasses: {}, moduleExamPasses: {}, assignmentPasses: {}, passport: {}, credentials: [] };
-        try { currentProgress = await getAcademicProfile(user.uid); } catch (err) { console.warn("academic profile unavailable; gates fail closed", err); }
+        try { currentProgress = await getAcademicProfile(user.uid); }
+        catch (err) {
+          // Без сервера проверки карта курса должна остаться рабочей: замки
+          // считаем по результатам, проверенным в браузере.
+          console.warn("academic profile unavailable; using browser exam results", err);
+          currentProgress = provisionalLearning(await getBrowserExamResults(user.uid));
+        }
         currentIsAdmin = admin;
         initCommunityFeed(document.getElementById("community-feed"), user.uid);
       }

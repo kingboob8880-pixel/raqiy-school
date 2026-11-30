@@ -209,6 +209,32 @@ service cloud.firestore {
           && request.resource.data.value is map;
       }
 
+      // Экзамен, проверенный в браузере (integration/firestore.js,
+      // saveBrowserExamResult). Отдельная коллекция намеренно: это НЕ
+      // академическое доказательство, а временный режим на время, пока
+      // Cloud Functions не развёрнуты (проект на тарифе Spark). Сертификат
+      // по такой записи не выдаётся, а mastery сервер пишет в свои коллекции
+      // (academicProfiles, examAttempts), которые клиенту закрыты.
+      //
+      // Форма записи фиксирована по полям и значениям: ученик может записать
+      // свою попытку, но не вид экзамена и не оценку вне 0..1.
+      match /browserExamResults/{resultId} {
+        allow read: if isOwner(uid) || isStaff();
+        allow write: if isOwner(uid)
+          && request.resource.data.keys().hasOnly([
+            'kind', 'targetId', 'score', 'correctCount', 'total', 'passed', 'mode', 'createdAt'
+          ])
+          && request.resource.data.kind in ['module', 'book']
+          && request.resource.data.mode == 'browser'
+          && request.resource.data.score is number
+          && request.resource.data.score >= 0
+          && request.resource.data.score <= 1
+          && request.resource.data.correctCount is int
+          && request.resource.data.total is int
+          && request.resource.data.total > 0
+          && request.resource.data.passed is bool;
+      }
+
       // Уведомления ученику (запрос автора 2026-07-25): сообщение от
       // наставника, открытие оплаты, выдача сертификата, доступ к RUKYA Pro.
       // Раньше про всё, кроме сообщений, ученик узнавал случайно — зашёл и

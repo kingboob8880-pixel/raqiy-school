@@ -130,7 +130,7 @@
     import { renderAssignments } from "./js/assignments-ui.js?v=13";
     import { withBase } from "./js/base-path.js?v=6";
     import { watchAuth, getStudentProfile, isAdmin } from "../integration/auth.js?v=17";
-    import { getFullBookContent, getUnderstanding, saveUnderstanding, saveBookmark, removeBookmark, getBookmarks } from "../integration/firestore.js?v=32";
+    import { getFullBookContent, getUnderstanding, saveUnderstanding, saveBookmark, removeBookmark, getBookmarks, getBrowserExamResults, provisionalLearning } from "../integration/firestore.js?v=33";
     import { getAcademicProfile } from "../integration/academic.js?v=4";
 
     renderHeader("learn");
@@ -253,7 +253,13 @@
               return;
             }
             let learning = { modules: {}, bookPasses: {}, moduleExamPasses: {}, assignmentPasses: {}, passport: {}, credentials: [] };
-            try { learning = await getAcademicProfile(user.uid); } catch (err) { console.warn("academic profile unavailable; gates fail closed", err); }
+            try { learning = await getAcademicProfile(user.uid); }
+            catch (err) {
+              // Сервер проверки недоступен (тариф Spark): читаем то, что уже проверил
+              // браузер, — иначе уроки модулей 2+ были бы закрыты даже после сдачи.
+              console.warn("academic profile unavailable; using browser exam results", err);
+              learning = provisionalLearning(await getBrowserExamResults(user.uid));
+            }
             // Module lock check — students cannot access lessons in locked modules.
             // fullAccess открывает платный текст,
             // но не меняет academic module gate.

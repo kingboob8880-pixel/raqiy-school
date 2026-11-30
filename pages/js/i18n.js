@@ -184,6 +184,12 @@ const S = {
   // английский текст ошибки Firebase — человек читал «internal» и не понимал,
   // отправлены ли его ответы.
   "quiz.serverDown":   { ru: "Сервер проверки сейчас недоступен. Ответы не отправлены — попробуйте через пару минут. Если ошибка повторяется, напишите лекарю в Telegram.", en: "The grading server is unavailable right now. Your answers were not submitted — try again in a few minutes. If it keeps failing, message the healer on Telegram.", uz: "Tekshiruv serveri hozir mavjud emas. Javoblar yuborilmadi — bir necha daqiqadan so'ng qayta urinib ko'ring. Xato takrorlansa, Telegramda tabibga yozing." },
+  // Сервер недоступен → проверка идёт в браузере. Тексты честно называют
+  // результат предварительным: сертификат по такой попытке не выдаётся.
+  "quiz.localBadge":   { ru: "Сервер проверки недоступен — ответы проверяются в браузере. Результат предварительный.", en: "The grading server is unavailable — your answers are being checked in the browser. The result is provisional.", uz: "Tekshiruv serveri mavjud emas — javoblar brauzerda tekshiriladi. Natija dastlabki." },
+  "quiz.localResult":  { ru: "Результат сохранён как предварительный: проверил браузер, а не сервер. Для сертификата попытку подтвердит лекарь.", en: "The result is saved as provisional: it was graded by the browser, not the server. For the certificate the attempt must be confirmed by the healer.", uz: "Natija dastlabki sifatida saqlandi: brauzer tekshirdi, server emas. Sertifikat uchun urinishni tabib tasdiqlaydi." },
+  "quiz.localNotSaved": { ru: "Ответы проверены в браузере, но результат не сохранился. Запишите оценки и напишите лекарю в Telegram.", en: "Your answers were graded in the browser, but the result was not saved. Note your score and message the healer on Telegram.", uz: "Javoblar brauzerda tekshirildi, lekin natija saqlanmadi. Ballaringizni yozib oling va Telegramda tabibga yozing." },
+  "quiz.localUnavailable": { ru: "Не удалось загрузить вопросы экзамена. Обновите страницу или попробуйте позже.", en: "Could not load the exam questions. Reload the page or try again later.", uz: "Imtihon savollarini yuklab bo'lmadi. Sahifani yangilang yoki keyinroq urinib ko'ring." },
   "quiz.source":       { ru: "Открыть источник", en: "Open source", uz: "Manbani ochish" },
 
   // About page
