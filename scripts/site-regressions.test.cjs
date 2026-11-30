@@ -187,3 +187,73 @@ test("zaxab: опубликованные Markdown-файлы не превыш�
   const oversized = contentMds().filter((f) => fs.readFileSync(f, "utf8").split(/\r?\n/).length > 500).map(toRel);
   assert.deepEqual(oversized, [], "файлы свыше 500 строк: " + oversized.join(" | "));
 });
+
+const plainJargon = /банк|паспорт|протокол|кейс|супервизи|аттестац|калибров|красн\w*\s+флаг|обезлич|рубрик|капстоун|коренев\w*\s+групп|эталон|маркер|инвариант|спецпротокол|чек-лист|окн\w*\s+проверк|триаж/gi;
+const malformedPlainText = /ситуацияов|порядокы|порядока|список проверкиа|старых старых/gi;
+const stripJsComments = (src) => src
+  .replace(/\/\*[\s\S]*?\*\//g, "")
+  .replace(/(^|[^:])\/\/.*$/gm, "$1");
+
+test("простые слова: ученический текст, интерфейс и сообщения без технического жаргона", () => {
+  const markdownFiles = [
+    ...contentMds(),
+    path.join(ROOT, "docs/Prmpot.md"),
+    path.join(ROOT, "docs/О КУРСЕ — полный обзор.md"),
+    path.join(ROOT, "pages/index.html"),
+    path.join(ROOT, "pages/about.html"),
+  ];
+  const jsFiles = [
+    "pages/js/i18n.js",
+    "pages/js/modules-data.js",
+    "pages/js/assignments-data.js",
+    "pages/js/case-form.js",
+    "pages/js/module-intro-data.js",
+    "pages/js/quiz-data.js",
+    "functions/academic-service.js",
+    "functions/tg-student.js",
+    "functions/tg-admin.js",
+  ].map((rel) => path.join(ROOT, rel));
+  const hits = [];
+  for (const file of markdownFiles) {
+    const text = fs.readFileSync(file, "utf8");
+    for (const re of [plainJargon, malformedPlainText]) {
+      re.lastIndex = 0;
+      let match;
+      while ((match = re.exec(text))) hits.push(`${toRel(file)}:${match.index + 1}:${match[0]}`);
+    }
+  }
+  for (const file of jsFiles) {
+    const text = stripJsComments(fs.readFileSync(file, "utf8"));
+    for (const re of [plainJargon, malformedPlainText]) {
+      re.lastIndex = 0;
+      let match;
+      while ((match = re.exec(text))) hits.push(`${toRel(file)}:${match.index + 1}:${match[0]}`);
+    }
+  }
+  assert.deepEqual(hits, [], "оставшийся жаргон: " + hits.join(" | "));
+});
+
+const walkSourceFiles = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+  const full = path.join(dir, entry.name);
+  if (entry.isDirectory()) return walkSourceFiles(full);
+  return /\.(?:html|js)$/.test(entry.name) ? [full] : [];
+});
+
+test("простые слова: версии общих файлов обновлены во всех импортёрах", () => {
+  const files = [
+    ...walkSourceFiles(path.join(ROOT, "pages")),
+    ...walkSourceFiles(path.join(ROOT, "integration")),
+  ];
+  const stale = [];
+  const oldVersions = /i18n\.js\?v=47|modules-data\.js\?v=59|assignments-data\.js\?v=17|case-form\.js\?v=4|module-intro-data\.js\?v=6|layout\.js\?v=44|markdown-loader\.js\?v=41|module-intro\.js\?v=15/;
+  for (const file of files) {
+    const text = fs.readFileSync(file, "utf8");
+    if (oldVersions.test(text)) stale.push(toRel(file));
+  }
+  assert.deepEqual(stale, [], "старые версии: " + stale.join(" | "));
+  assert.match(read("pages/index.html"), /i18n\.js\?v=48/);
+  assert.match(read("pages/index.html"), /modules-data\.js\?v=60/);
+  assert.match(read("pages/index.html"), /layout\.js\?v=45/);
+  assert.match(read("pages/modules/index.html"), /module-intro\.js\?v=16/);
+  assert.match(read("pages/book.html"), /markdown-loader\.js\?v=42/);
+});

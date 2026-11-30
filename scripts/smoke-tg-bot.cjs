@@ -633,7 +633,7 @@ const cbq = (data) => ({ id: "cb", data, message: { chat: { id: CHAT_ID } } });
   check("панель не перехватывает обычный текст ученика",
     !(await admin.onMessage(amsg("просто текст"))));
 
-  // ── 17. СУПЕРВИЗИЯ: ПОЛНЫЙ КРУГ ДО ДОПУСКА ────────────────────────────
+  // ── 17. ПРАКТИКА С НАСТАВНИКОМ: ПОЛНЫЙ КРУГ ДО ДОПУСКА ──────────────
   //
   // Ради этого всё и строилось: разбор случая, заключение наставника,
   // допуск к практике. Проверяем и то, что легко упустить: возвращённый
@@ -641,13 +641,13 @@ const cbq = (data) => ({ id: "cb", data, message: { chat: { id: CHAT_ID } } });
   const SV = 71000;
   const svmsg = (t) => ({ chat: { id: SV }, from: { username: "sv" }, text: t });
   const svcb = (d) => ({ id: "cb", data: d, message: { chat: { id: SV } } });
-  // Ученик с закрытым Stage 3 — супервизия открыта.
+  // Ученик с закрытым Stage 3 — практика с наставником открыта.
   store.set("students/UIDSV", { name: "Выпускник", email: "v@v.v", paid: true, fullAccess: true, progress: {} });
   await db.doc(`tgUsers/${SV}`).set({ uid: "UIDSV", state: {} });
 
   reset();
   await bot.onCallback(svcb("sv"));
-  check("экран супервизии открылся", /Супервизия/.test(lastText()) && /0<\/b> из 3|0 из 3/.test(lastText()));
+  check("экран практики с наставником открылся", /Практика с наставником/.test(lastText()) && /0<\/b> из 3|0 из 3/.test(lastText()));
   check("предложено разобрать случай", buttons().some((b) => b === "svnew"));
 
   // Заполняем все девять шагов.
@@ -682,7 +682,7 @@ const cbq = (data) => ({ id: "cb", data, message: { chat: { id: CHAT_ID } } });
   check("очередь разборов не пуста", /Разборы на проверке/.test(lastText()) && !/Очередь пуста/.test(lastText()));
   reset();
   await admin.onCallback(acb2(`sr:UIDSV:${caseId}`));
-  check("разбор открылся у автора", /Выпускник/.test(lastText()) && /Красные флаги/.test(lastText()));
+  check("разбор открылся у автора", /Выпускник/.test(lastText()) && /Опасные признаки/.test(lastText()));
 
   // Сначала возвращаем с замечанием.
   reset();

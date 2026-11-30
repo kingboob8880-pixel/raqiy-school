@@ -1,6 +1,6 @@
 // Карточки заданий. Выполнение отправляется через academic service; карточка
 // не выставляет статус самостоятельно.
-import { t } from "./i18n.js?v=47";
+import { t } from "./i18n.js?v=48";
 import { openAssignment } from "./assignment-runner.js?v=7";
 import { assignmentGate } from "./assignments-gate.js?v=8";
 import { withBase } from "./base-path.js?v=6";

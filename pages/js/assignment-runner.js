@@ -1,6 +1,6 @@
 // Окно задания. Шаги, счётчик, дни и наблюдения живут в локальном черновике,
 // а завершение отправляет один server-validated submission.
-import { t } from "./i18n.js?v=47";
+import { t } from "./i18n.js?v=48";
 import { withBase } from "./base-path.js?v=6";
 import { submitAcademicAssignment } from "../../integration/academic.js?v=3";
 

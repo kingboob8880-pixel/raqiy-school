@@ -117,19 +117,19 @@ export const MODULE_INTRO = {
     },
     learn: {
       ru: [
-        "Четыре двери, семь зон и профили случаев",
-        "Красные флаги, согласие и стоп-правила",
-        "Разбор кейсов и активизация против угрозы"
+        "Четыре двери, семь зон и типы случаев",
+        "Опасные признаки, согласие и правила остановки",
+        "Разбор ситуаций и усиление реакции против угрозы"
       ],
       en: [
-        "Four doors, seven zones and case profiles",
-        "Red flags, consent and stop rules",
-        "Case analysis and activation versus danger"
+        "Four doors, seven zones and case types",
+        "Danger signs, consent and stop rules",
+        "Case analysis and stronger reactions versus danger"
       ],
       uz: [
-        "To'rt eshik, yetti zona va holat profillari",
-        "Qizil bayroqlar, rozilik va to'xtatish qoidalari",
-        "Keys tahlili va faollashuv yoki xavf"
+        "To'rt eshik, yetti zona va holat turlari",
+        "Xavf belgilari, rozilik va to'xtatish qoidalari",
+        "Holatlar tahlili va kuchayib boruvchi reaksiya yoki xavf"
       ]
     },
     after: {
@@ -175,20 +175,20 @@ export const MODULE_INTRO = {
     },
     learn: {
       ru: [
-        "Протоколы по органам и библиотека формул",
-        "Один точный проход и окна проверки",
+        "Порядки по органам и библиотека формул",
+        "Один точный проход и сроки проверки",
         "Самоисцеление и дистанционный формат",
-        "Исходный разбор одного чтения и маркеры 4/4"
+        "Исходный разбор одного чтения и признаки 4/4"
       ],
       en: [
-        "Organ protocols and the formula library",
-        "One precise pass and verification windows",
+        "Organ sequences and the formula library",
+        "One precise pass and check dates",
         "Self-healing and remote format",
-        "Source analysis of one recitation and the 4/4 markers"
+        "Source analysis of one recitation and the 4/4 signs"
       ],
       uz: [
-        "A'zolar protokollari va formulalar kutubxonasi",
-        "Bir aniq o'tish va tekshiruv oynalari",
+        "A'zolar bo'yicha tartiblar va formulalar kutubxonasi",
+        "Bir aniq o'tish va tekshiruv muddatlari",
         "O'zini davolash va masofaviy format",
         "Bitta o'qish tahlili va 4/4 belgilari"
       ]
@@ -238,33 +238,33 @@ export const MODULE_INTRO = {
       ru: [
         "Части 0–4 разбора случая",
         "Десять критериев и приоритеты",
-        "Спецпротоколы и переоценка",
-        "Исходный кейс по приложениям 7–10 второго издания"
+        "Особые правила и переоценка",
+        "Исходная ситуация по приложениям 7–10 второго издания"
       ],
       en: [
         "Parts 0–4 of case analysis",
         "Ten criteria and priorities",
-        "Special protocols and reassessment",
-        "The source case from appendices 7–10 of the second edition"
+        "Special rules and reassessment",
+        "The source situation from appendices 7–10 of the second edition"
       ],
       uz: [
         "Holat tahlilining 0–4 qismlari",
         "O'n mezon va ustuvorliklar",
-        "Maxsus protokollar va qayta baholash",
-        "Ikkinchi nashrning 7–10-ilovalari bo'yicha asl keys"
+        "Maxsus qoidalar va qayta baholash",
+        "Ikkinchi nashrning 7–10-ilovalari bo'yicha asl holat"
       ]
     },
     after: {
-      ru: "Ты сможешь собрать и проверить полную программу на обезличенном кейсе.",
-      en: "You will be able to build and verify a full programme for an anonymised case.",
-      uz: "Anonim keys asosida to'liq dastur tuzib, uni tekshira olasan."
+      ru: "Ты сможешь собрать и проверить полную программу на ситуации без личных данных.",
+      en: "You will be able to build and verify a full programme for a situation without personal data.",
+      uz: "Shaxsiy ma'lumotlarsiz holat asosida to'liq dastur tuzib, uni tekshira olasan."
     }
   },
   "9": {
     hook: {
-      ru: "Супружеские и особые состояния требуют ясных границ между просьбой к Аллаху, телесной помощью и супервизией.",
-      en: "Marital and special situations require clear boundaries between supplication, bodily care and supervision.",
-      uz: "Nikoh va maxsus holatlar Allohga iltijo, jismoniy yordam va nazorat o'rtasida aniq chegara talab qiladi."
+      ru: "Супружеские и особые состояния требуют ясных границ между просьбой к Аллаху, телесной помощью и наблюдением наставника.",
+      en: "Marital and special situations require clear boundaries between supplication, bodily care and mentor observation.",
+      uz: "Nikoh va maxsus holatlar Allohga iltijo, jismoniy yordam va ustoz nazorati o'rtasida aniq chegara talab qiladi."
     },
     learn: {
       ru: [
@@ -299,12 +299,12 @@ export const MODULE_INTRO = {
       ru: [
         "Виды кашфа и отличие от галлюцинаций",
         "Тяжёлые категории и риски для лекаря",
-        "Изгнание только как разбор под супервизией"
+        "Изгнание только как разбор под наблюдением наставника"
       ],
       en: [
         "Types of kashf and differentiation from hallucinations",
         "Severe categories and risks to the practitioner",
-        "Expulsion only as supervised analysis"
+        "Expulsion only as analysis under mentor observation"
       ],
       uz: [
         "Kashf turlari va gallyutsinatsiyadan farqi",
@@ -313,9 +313,9 @@ export const MODULE_INTRO = {
       ]
     },
     after: {
-      ru: "Ты сможешь распознать запрет на самостоятельную практику и правильно передать случай на супервизию.",
-      en: "You will be able to recognise when independent practice is forbidden and refer a case for supervision.",
-      uz: "Mustaqil amaliyot taqiqlanganini bilib, holatni nazoratga topshira olasan."
+      ru: "Ты сможешь распознать запрет на самостоятельную практику и правильно передать случай на практику с наставником.",
+      en: "You will be able to recognise when independent practice is forbidden and refer a case for mentor practice.",
+      uz: "Mustaqil amaliyot taqiqlanganini bilib, holatni ustoz bilan amaliyotga topshira olasan."
     }
   },
   "11": {
@@ -358,31 +358,31 @@ export const MODULE_INTRO = {
     },
     learn: {
       ru: [
-        "Паспорт практики и ступени допуска",
+        "Дневник практики и ступени допуска",
         "Полный симуляционный случай",
         "Три принятых случая и защита двух",
         "Тест готовности, приём и карточка случая",
-        "Супервизия, право и школа лекаря"
+        "Практика с наставником, право и школа лекаря"
       ],
       en: [
-        "The practice passport and admission stages",
+        "The practice journal and admission stages",
         "A complete simulated case",
         "Three accepted cases and defence of two",
         "Readiness test, intake and case record",
-        "Supervision, law and the healer's school"
+        "Mentor practice, law and the healer's school"
       ],
       uz: [
-        "Amaliyot pasporti va qabul bosqichlari",
+        "Amaliyot daftari va qabul bosqichlari",
         "To'liq simulyatsiya holati",
         "Uch qabul qilingan holat va ikkitasini himoya qilish",
         "Tayyorgarlik testi, qabul va holat kartasi",
-        "Nazorat, huquq va tabib maktabi"
+        "Ustoz bilan amaliyot, huquq va tabib maktabi"
       ]
     },
     after: {
-      ru: "Ты сможешь представить случай на проверку и пройти итоговую аттестацию.",
-      en: "You will be able to present a case for review and complete final assessment.",
-      uz: "Holatni tekshiruvga taqdim etib, yakuniy attestatsiyadan o'ta olasan."
+      ru: "Ты сможешь представить случай на проверку и пройти итоговую проверку.",
+      en: "You will be able to present a case for review and complete the final check.",
+      uz: "Holatni tekshiruvga taqdim etib, yakuniy tekshiruvdan o'ta olasan."
     }
   }
 

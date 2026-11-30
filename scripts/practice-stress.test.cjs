@@ -374,7 +374,7 @@ test("server accepts a safe case and counts it only after mentor validation", as
     scores: Object.fromEntries(POLICY.rubric.components.map((key) => [key, 3])),
     criticalGates: Object.fromEntries(POLICY.rubric.criticalGates.map((key) => [key, true])),
     decision: "accepted",
-    findings: "Случай проверен, безопасность и обезличивание подтверждены.",
+    findings: "Случай проверен, безопасность и отсутствие личных данных подтверждены.",
     attested: true,
   });
   assert.equal(docs.get(caseRef).safetyValidated, true);
@@ -401,7 +401,7 @@ test("legacy case cannot be accepted without explicit mentor safety attestation"
     scores: Object.fromEntries(POLICY.rubric.components.map((key) => [key, 3])),
     criticalGates: Object.fromEntries(POLICY.rubric.criticalGates.map((key) => [key, true])),
     decision: "accepted",
-    findings: "Случай проверен, безопасность и обезличивание подтверждены.",
+    findings: "Случай проверен, безопасность и отсутствие личных данных подтверждены.",
     attested: true,
   };
   await assert.rejects(service.createAssessment("mentor", payload), /проверка согласия/);
@@ -418,8 +418,8 @@ test("mentor acceptance rechecks stored safety against the current policy", asyn
     studentUid: "u1", type: "case_review", subjectId: saved.caseId, stage: 4,
     scores: Object.fromEntries(POLICY.rubric.components.map((key) => [key, 3])),
     criticalGates: Object.fromEntries(POLICY.rubric.criticalGates.map((key) => [key, true])),
-    decision: "accepted", findings: "Проверка сохранённого safety-чеклиста текущей политикой.", attested: true,
-  }), /текущую политику/);
+    decision: "accepted", findings: "Проверка сохранённой проверки безопасности по текущим правилам.", attested: true,
+  }), /текущие правила/);
 });
 
 test("legacy safety attestation cannot bypass a current record", async () => {
@@ -429,10 +429,10 @@ test("legacy safety attestation cannot bypass a current record", async () => {
     studentUid: "u1", type: "case_review", subjectId: saved.caseId, stage: 4,
     scores: Object.fromEntries(POLICY.rubric.components.map((key) => [key, 3])),
     criticalGates: Object.fromEntries(POLICY.rubric.criticalGates.map((key) => [key, true])),
-    decision: "accepted", findings: "Попытка использовать legacy-подтверждение не по назначению.", attested: true,
+    decision: "accepted", findings: "Попытка использовать подтверждение старой записи не по назначению.", attested: true,
     protocol: { legacySafetyAttested: true },
   };
-  await assert.rejects(service.createAssessment("mentor", payload), /только к legacy-записи/);
+  await assert.rejects(service.createAssessment("mentor", payload), /только к старой записи/);
 });
 
 test("legacy practice red flag can be resolved only by mentor re-attestation", async () => {
@@ -447,7 +447,7 @@ test("legacy practice red flag can be resolved only by mentor re-attestation", a
     studentUid: "u1", type: "practice_review", subjectId: "legacy-practice", stage: 3,
     scores: Object.fromEntries(POLICY.rubric.components.map((key) => [key, 3])),
     criticalGates: Object.fromEntries(POLICY.rubric.criticalGates.map((key) => [key, true])),
-    decision: "accepted", findings: "Legacy-запись перепроверена, safety-чеклист подтверждён.",
+    decision: "accepted", findings: "Старая запись перепроверена, проверка безопасности подтверждена.",
     attested: true, protocol: { legacySafetyAttested: true },
   });
   const assessment = [...docs.entries()].find(([key]) => key.startsWith("students/u1/assessments/"))?.[1];
@@ -462,13 +462,13 @@ test("passport reference matches server gates and contains safety boundaries", (
   const text = fs.readFileSync(path.join(ROOT, "content/reference/praktika-passport.md"), "utf8");
   assert.match(text, /Ступень 0/);
   assert.match(text, /Модули 1–7/);
-  assert.match(text, /наблюдаемый сеанс/);
+  assert.match(text, /сеанс под наблюдением/);
   assert.match(text, /Рукья не заменяет лечение/);
   assert.match(text, /email, телефон, номер документа/);
   const exam = fs.readFileSync(path.join(ROOT, "content/exams/module-11-praktika-passport.md"), "utf8");
   assert.match(exam, /Пять: готовность/);
   assert.match(exam, /Модули 1–7/);
-  assert.match(exam, /финальный наблюдаемый сеанс/);
+  assert.match(exam, /финальный сеанс под наблюдением/);
 });
 
 test("practice and supervision UI expose structured safety checks", () => {

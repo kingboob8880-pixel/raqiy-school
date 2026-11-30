@@ -193,16 +193,16 @@ test("отличник: каждый экзамен честен — 1 прав�
 });
 
 // ═══ 8. SKEPTIC-МЕДИК ═══
-test("медик: безопасность в диагностике — красные флаги и направление к специалисту", () => {
+test("медик: безопасность в диагностике — опасные признаки и направление к специалисту", () => {
   const m4 = walk(path.join(ROOT, "content", "module-4"), (p) => p.endsWith(".md"));
   assert.ok(m4.length >= 3, "Модуль 4 (диагностика) подозрительно тонок");
-  const withFlags = m4.filter((f) => /красны[йе][мх]? флаг|красны[ех]е флаг/i.test(fs.readFileSync(f, "utf8")));
-  assert.ok(withFlags.length >= 2, "менее двух уроков диагностики про красные флаги");
+  const withFlags = m4.filter((f) => /опасн[а-яё]*\s+признак/i.test(fs.readFileSync(f, "utf8")));
+  assert.ok(withFlags.length >= 2, "менее двух уроков диагностики про опасные признаки");
   const any = m4.map((f) => fs.readFileSync(f, "utf8")).join("\n");
   assert.match(any, /психиатр|врач|медпомощ|скорой|специалист/i, "в диагностике нет ни одного указания на медицинскую помощь");
-  // Кейс-форма супервизии обязана спрашивать красные флаги (курсы лечат, а не заменяют медицину).
+  // Кейс-форма практики с наставником обязана спрашивать опасные признаки (курсы лечат, а не заменяют медицину).
   const cd = require("../functions/course-data.json");
-  assert.ok(cd.caseFields.some((f) => /redFlags/i.test(f.key)), "в кейс-форме нет поля красных флагов");
+  assert.ok(cd.caseFields.some((f) => /redFlags/i.test(f.key)), "в кейс-форме нет поля опасных признаков");
   assert.ok(cd.caseFields.some((f) => /consent/i.test(f.key)), "в кейс-форме нет согласия пациента");
 });
 

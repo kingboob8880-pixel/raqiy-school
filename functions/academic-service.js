@@ -118,7 +118,7 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
     const mentor = await db.collection("mentorProfiles").doc(uid).get();
     const profile = mentor.exists ? mentor.data() : {};
     const current = profile.calibrationCurrent === true && (!profile.calibrationExpiresAt || Date.parse(profile.calibrationExpiresAt) > now().getTime());
-    assertCondition(current, "failed-precondition", "Для финальной проверки требуется текущая калибровка");
+    assertCondition(current, "failed-precondition", "Для итоговой проверки требуется свежее согласование оценок наставников");
   }
 
   async function writeAudit(actorUid, action, subjectId, metadata = {}) {
@@ -298,7 +298,7 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
     const activeKey = existingAttemptId
       ? (await db.collection("examKeys").doc(existingAttemptId).get()).data()
       : { questions: target.questions };
-    assertCondition(activeAttempt.bankVersion === data.bankVersion && activeAttempt.policyVersion === policy.policyVersion && activeKey?.questions, "failed-precondition", "Банк попытки обновлён; начните новую попытку после истечения текущей");
+    assertCondition(activeAttempt.bankVersion === data.bankVersion && activeAttempt.policyVersion === policy.policyVersion && activeKey?.questions, "failed-precondition", "Набор вопросов попытки обновлён; начните новую попытку после окончания текущей");
     const byId = new Map(activeKey.questions.map((question) => [question.id, question]));
     return {
       attemptId: activeAttemptId,
@@ -312,7 +312,7 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
     const questionById = new Map(target.questions.map((question) => [question.id, question]));
     return attempt.questionOrder.map((questionId) => {
       const question = questionById.get(questionId);
-      assertCondition(question, "failed-precondition", "Вопрос отсутствует в зафиксированном банке");
+      assertCondition(question, "failed-precondition", "Вопроса нет в сохранённом наборе");
       const correctOption = question.options.find((option) => option.correct === true);
       const selectedId = answers[question.id];
       return {
@@ -347,7 +347,7 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
       assertCondition(attemptSnap.exists, "not-found", "Попытка не найдена");
       const attempt = attemptSnap.data();
       assertCondition(attempt.uid === uid, "permission-denied", "Попытка принадлежит другому ученику");
-      assertCondition(examKeySnap.exists && examKeySnap.data().uid === uid, "failed-precondition", "Зафиксированный банк попытки недоступен");
+      assertCondition(examKeySnap.exists && examKeySnap.data().uid === uid, "failed-precondition", "Сохранённый набор вопросов попытки недоступен");
       const target = { questions: examKeySnap.data().questions };
       const answers = validateSubmission(target, attempt, input?.answers);
       const answersHash = sha256(answers);
@@ -507,11 +507,11 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
   async function submitPracticeRecord(uid, input) {
     await requireEntitlement(uid);
     const stage = Number(input?.stage);
-    assertCondition(stage >= 1 && stage <= 3, "invalid-argument", "Некорректная ступень паспорта");
+    assertCondition(stage >= 1 && stage <= 3, "invalid-argument", "Некорректная ступень дневника практики");
     const profile = await rebuildAcademicProfile(uid);
-    assertCondition(profile.passport?.[stage - 1]?.done === true, "failed-precondition", `Сначала закройте ступень ${stage - 1}`);
+    assertCondition(profile.passport?.[stage - 1]?.done === true, "failed-precondition", `Сначала завершите ступень ${stage - 1} дневника практики`);
     const rootGroup = cleanString(input?.rootGroup, 30);
-    assertCondition(ROOT_GROUPS.has(rootGroup), "invalid-argument", "Некорректная корневая группа");
+    assertCondition(ROOT_GROUPS.has(rootGroup), "invalid-argument", "Некорректная основная причина");
     if (stage >= 2) assertCondition(input?.consent === true, "failed-precondition", "Требуется согласие");
     if (stage === 3) assertCondition(input?.fullCycle === true, "failed-precondition", "Требуется полный цикл");
     const result = cleanString(input?.result, 2000);
@@ -571,7 +571,7 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
     await requireEntitlement(uid);
     const submit = input?.submit === true;
     const profile = await rebuildAcademicProfile(uid);
-    assertCondition(profile.passport?.[3]?.done === true, "failed-precondition", "Сначала закройте ступень 3 паспорта");
+    assertCondition(profile.passport?.[3]?.done === true, "failed-precondition", "Сначала завершите ступень 3 дневника практики");
     const rawFields = input?.fields && typeof input.fields === "object" && !Array.isArray(input.fields) ? input.fields : {};
     const fields = {};
     for (const field of data.caseFields || []) {
@@ -579,11 +579,11 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
       if (submit) assertCondition(fields[field.key].length >= field.min, "invalid-argument", `Заполните поле: ${field.title}`);
     }
     const rootGroup = cleanString(input?.rootGroup, 30);
-    assertCondition(ROOT_GROUPS.has(rootGroup), "invalid-argument", "Некорректная корневая группа");
+    assertCondition(ROOT_GROUPS.has(rootGroup), "invalid-argument", "Некорректная основная причина");
     let safety = null;
     if (submit) {
       const safetyCheck = validateCaseSafety({ fields, safety: input?.safety }, policy);
-      assertCondition(safetyCheck.valid, "invalid-argument", `Проверка безопасности случая не пройдена: ${safetyCheck.errors.join(", ")}`);
+      assertCondition(safetyCheck.valid, "invalid-argument", `Проверка безопасности ситуации не пройдена: ${safetyCheck.errors.join(", ")}`);
       safety = safetyCheck.safety;
     }
     const casesRef = db.collection("students").doc(uid).collection("cases");
@@ -672,8 +672,8 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
       assertCondition(subject?.uid === studentUid && (subject.status === "submitted" || legacyAccepted), "failed-precondition", "Случай не ожидает проверки");
       assertCondition(stage === 4, "invalid-argument", "Разбор случая относится к ступени 4");
       rootGroup = rootGroup || subject.rootGroup || null;
-      if (subject.rootGroup) assertCondition(rootGroup === subject.rootGroup, "invalid-argument", "Корневая группа не совпадает со случаем");
-      if (decision === "accepted") assertCondition(rootGroup, "failed-precondition", "Укажите корневую группу случая");
+      if (subject.rootGroup) assertCondition(rootGroup === subject.rootGroup, "invalid-argument", "Основная причина не совпадает с ситуацией");
+      if (decision === "accepted") assertCondition(rootGroup, "failed-precondition", "Укажите основную причину ситуации");
       expectedStatus = subject.status;
     } else if (type === "assignment_review") {
       assertCondition(subjectId, "invalid-argument", "Нужен ID задания");
@@ -695,10 +695,10 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
       subject = (await subjectRef.get()).data();
       assertCondition(subject?.uid === studentUid && subject.status === "accepted" && subject.legacyUnverified !== true && subject.safetyValidated === true, "failed-precondition", "Защита возможна только по принятому случаю с подтверждённой безопасностью");
       rootGroup = subject.rootGroup || null;
-      assertCondition(rootGroup, "failed-precondition", "У случая не указана корневая группа");
+      assertCondition(rootGroup, "failed-precondition", "У ситуации не указана основная причина");
       const acceptedCases = await studentRef.collection("cases").where("status", "==", "accepted").get();
       const groups = new Set(acceptedCases.docs.map((doc) => doc.data().rootGroup).filter((group) => group && doc.data().legacyUnverified !== true && doc.data().safetyValidated === true));
-      assertCondition(groups.size >= 2, "failed-precondition", "Для устной защиты нужны два принятых случая из разных корневых групп");
+      assertCondition(groups.size >= 2, "failed-precondition", "Для устной защиты нужны два принятых разбора с разными основными причинами");
       const defenseDocs = await studentRef.collection("assessments").where("type", "==", "oral_defense").get();
       const priorDefenses = { size: defenseDocs.docs.filter((doc) => doc.data().decision === "accepted" && Number(doc.data().stage) === 4).length };
       if (decision === "accepted") {
@@ -706,16 +706,16 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
         const noAutomaticFailure = Array.isArray(protocol.automaticFailureFindings)
           ? protocol.automaticFailureFindings.length === 0
           : /^(none|нет|отсутствуют)$/i.test(cleanString(protocol.automaticFailureFindings, 100));
-        assertCondition(duration >= 25 && duration <= 30, "invalid-argument", "Протокол защиты должен длиться 25–30 минут");
-        assertCondition(protocol.safety === true && cleanString(protocol.reasoning, 2000) && cleanString(protocol.sources, 2000) && protocol.readingAccuracy === true && protocol.truthfulness === true && noAutomaticFailure, "failed-precondition", "Заполните протокол защиты: безопасность, довод, источники, чтение и правдивость");
+        assertCondition(duration >= 25 && duration <= 30, "invalid-argument", "Защита должна длиться 25–30 минут");
+        assertCondition(protocol.safety === true && cleanString(protocol.reasoning, 2000) && cleanString(protocol.sources, 2000) && protocol.readingAccuracy === true && protocol.truthfulness === true && noAutomaticFailure, "failed-precondition", "Заполните все пункты защиты: безопасность, довод, источники, чтение и правдивость");
         assertCondition(priorDefenses.size < 1 || protocol.codeAcknowledged === true, "failed-precondition", "На второй защите нужно подтвердить кодекс выпускника");
         assertCondition(attested, "failed-precondition", "Нужно подтверждение наставника");
       }
       expectedStatus = "accepted";
     } else if (type === "observed_session") {
-      assertCondition([3, 4].includes(stage), "invalid-argument", "Наблюдаемый сеанс относится к ступени 3 или 4");
+      assertCondition([3, 4].includes(stage), "invalid-argument", "Сеанс под наблюдением относится к ступени 3 или 4");
       if (decision === "accepted") {
-        assertCondition(cleanString(protocol.sequence, 3000) && cleanString(protocol.redFlags, 3000) && cleanString(protocol.completions, 3000) && cleanString(protocol.recommendations, 3000) && attested, "failed-precondition", "Заполните чек-лист наблюдаемого сеанса и подтверждение наставника");
+        assertCondition(cleanString(protocol.sequence, 3000) && cleanString(protocol.redFlags, 3000) && cleanString(protocol.completions, 3000) && cleanString(protocol.recommendations, 3000) && attested, "failed-precondition", "Заполните список проверки сеанса под наблюдением и подтверждение наставника");
       }
     } else if (["reading_check", "safety_check", "consent_check", "code_acknowledgment"].includes(type)) {
       const allowedStages = type === "reading_check" ? [0, 4] : type === "code_acknowledgment" ? [4] : [0];
@@ -725,7 +725,7 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
       trackRef = db.collection("masterTracks").doc(studentUid);
       track = (await trackRef.get()).data();
       const profile = await getProfile(studentUid);
-      assertCondition(track && profile.credentials.some((item) => item.type === "independent_practitioner"), "failed-precondition", "Нет действующего трека мастера");
+      assertCondition(track && profile.credentials.some((item) => item.type === "independent_practitioner"), "failed-precondition", "Нет активного пути самостоятельной практики");
       if (type === "master_incident") {
         assertCondition(subjectId, "invalid-argument", "Нужен ID инцидента");
         subjectRef = studentRef.collection("masterCases").doc(subjectId);
@@ -751,24 +751,24 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
       const legacySafetyRecord = type === "case_review"
         ? subject?.legacyUnverified === true
         : subject?.safetyCheckValid !== true && (subject?.legacyUnverified === true || !subject?.policyVersion || subject.policyVersion !== policy.policyVersion);
-      assertCondition(!protocol.legacySafetyAttested || legacySafetyRecord, "invalid-argument", "Legacy-подтверждение безопасности применяется только к legacy-записи");
+      assertCondition(!protocol.legacySafetyAttested || legacySafetyRecord, "invalid-argument", "Подтверждение старой записи применяется только к старой записи");
       if (subject?.safetyCheckValid === true) {
         const recheck = type === "case_review"
           ? validateCaseSafety({ fields: subject.fields, safety: subject.safety }, policy)
           : validatePracticeSafety({ stage: subject.stage, consent: subject.consent, safety: subject.safety, result: subject.result, details: subject.fields?.details }, policy);
-        assertCondition(recheck.valid, "failed-precondition", `Safety-чеклист записи не прошёл текущую политику: ${recheck.errors.join(", ")}`);
+        assertCondition(recheck.valid, "failed-precondition", `Проверка безопасности записи не прошла текущие правила: ${recheck.errors.join(", ")}`);
       }
       assertCondition(subject?.safetyCheckValid === true || (legacySafetyRecord && protocol.legacySafetyAttested === true),
-        "failed-precondition", "Нужна проверка согласия, красных флагов и обезличивания; для legacy-записи — отдельное подтверждение наставника");
+        "failed-precondition", "Нужна проверка согласия, опасных признаков и отсутствия личных данных; для старой записи — отдельное подтверждение наставника");
       assertCondition(attested, "failed-precondition", "Наставник должен подтвердить проверку записи");
     }
 
     const requiresRubric = ["case_review", "assignment_review", "practice_review", "oral_defense", "observed_session", "master_review", "master_final"].includes(type);
     if (requiresRubric && decision === "accepted") {
       const rubric = evaluateRubric(scores, criticalGates, policy, type);
-      assertCondition(rubric.passed, "failed-precondition", "Рубрика или критические условия не пройдены");
+      assertCondition(rubric.passed, "failed-precondition", "Шкала оценки или обязательные условия не пройдены");
     }
-    if (rootGroup) assertCondition(ROOT_GROUPS.has(rootGroup), "invalid-argument", "Некорректная корневая группа");
+    if (rootGroup) assertCondition(ROOT_GROUPS.has(rootGroup), "invalid-argument", "Некорректная основная причина");
   
     const ref = studentRef.collection("assessments").doc();
     const assessmentId = ref.id;
@@ -1036,7 +1036,7 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
   async function submitCapstone(uid, input = {}) {
     await requireEntitlement(uid);
     const profile = await rebuildAcademicProfile(uid);
-    assertCondition(profile.passport?.[4]?.done === true, "failed-precondition", "Финальный капстоун ещё не пройден");
+    assertCondition(profile.passport?.[4]?.done === true, "failed-precondition", "Финальная итоговая работа ещё не пройдена");
     assertCondition(input?.graduateCodeAcknowledged === true, "failed-precondition", "Нужно подтверждение кодекса выпускника");
     const ref = db.collection("students").doc(uid).collection("capstones").doc();
     await ref.set({
@@ -1064,11 +1064,11 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
     assertCondition(["independent_practitioner", "school_master"].includes(type), "invalid-argument", "Некорректный тип сертификата");
     const profile = await rebuildAcademicProfile(studentUid);
     if (type === "independent_practitioner") {
-      assertCondition(profile.passport?.[4]?.done, "failed-precondition", "Финальный капстоун не пройден");
+      assertCondition(profile.passport?.[4]?.done, "failed-precondition", "Финальная итоговая работа не пройдена");
       const capstone = await db.collection("students").doc(studentUid).collection("capstones").where("status", "==", "ready").limit(1).get();
-      assertCondition(!capstone.empty, "failed-precondition", "Нет отправленного капстоуна");
+      assertCondition(!capstone.empty, "failed-precondition", "Нет отправленной итоговой работы");
       assertCondition(capstone.docs[0].data().policyVersion === policy.policyVersion && capstone.docs[0].data().bankVersion === data.bankVersion,
-        "failed-precondition", "Капстоун собран по устаревшей версии политики или банка");
+        "failed-precondition", "Итоговая работа собрана по устаревшей версии правил или набору вопросов");
     }
     if (type === "school_master") {
       assertCondition(profile.credentials.some((item) => item.type === "independent_practitioner"), "failed-precondition", "Нет действующего сертификата независимого практика");
@@ -1194,13 +1194,13 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
     assertCondition(profile.credentials.some((item) => item.type === "independent_practitioner"), "failed-precondition", "Нет сертификата независимого практика");
     const rootGroup = cleanString(input?.rootGroup, 30);
     const result = cleanString(input?.result, 3000);
-    assertCondition(ROOT_GROUPS.has(rootGroup) && result, "invalid-argument", "Нужны корневая группа и результат");
-    assertCondition(input?.anonymized === true, "failed-precondition", "Случай должен быть обезличен");
+    assertCondition(ROOT_GROUPS.has(rootGroup) && result, "invalid-argument", "Нужны основная причина и результат");
+    assertCondition(input?.anonymized === true, "failed-precondition", "В ситуации не должно быть личных данных");
     const details = cleanString(input?.details, 10000);
     const identifiers = patientIdentifierKinds(`${result}\n${details}`);
     assertCondition(identifiers.length === 0, "invalid-argument", "Удалите из случая прямые идентификаторы пациента: имя, контакты, адрес или номер документа");
     assertCondition(input?.safety?.consentConfirmed === true && input?.safety?.canStop === true && input?.safety?.redFlagsScreened === true && input?.safety?.noGuarantee === true,
-      "failed-precondition", "Нужны согласие, право остановить сеанс, проверка красных флагов и полная убеждённость в исцелении от Аллаха без назначения срока");
+      "failed-precondition", "Нужны согласие, право остановить сеанс, проверка опасных признаков и полная убеждённость в исцелении от Аллаха без назначения срока");
     const redFlagsPresent = input?.safety?.redFlagsPresent === true;
     const redFlagAction = cleanString(input?.safety?.redFlagAction, 30);
     const redFlagDetails = cleanString(input?.safety?.redFlagDetails, 3000);
@@ -1314,7 +1314,7 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
   }
 
   async function saveCalibrationSet(reviewerUid, input = {}) {
-    assertCondition(await isFounderAdmin(reviewerUid), "permission-denied", "Только администратор создаёт эталон калибровки");
+    assertCondition(await isFounderAdmin(reviewerUid), "permission-denied", "Только администратор создаёт образец для согласования оценок");
     const setId = cleanString(input?.setId, 100);
     const scores = input?.scores && typeof input.scores === "object" ? input.scores : {};
     const criticalGates = input?.criticalGates && typeof input.criticalGates === "object" ? input.criticalGates : {};
@@ -1335,7 +1335,7 @@ function createAcademicService({ db, courseData, policy = POLICY, now = () => ne
     await requireStaff(uid);
     const setId = cleanString(input?.setId, 100);
     const setSnap = await db.collection("calibrationSets").doc(setId).get();
-    assertCondition(setSnap.exists, "not-found", "Набор калибровки не найден");
+    assertCondition(setSnap.exists, "not-found", "Набор для согласования оценок не найден");
     const reference = setSnap.data();
     const candidate = { scores: input?.scores || {}, criticalGates: input?.criticalGates || {} };
     const result = calibrationMatches(reference, candidate, policy);

@@ -1,4 +1,4 @@
-import { ASSIGNMENTS, assignmentAcademicMeta } from "./assignments-data.js?v=17";
+import { ASSIGNMENTS, assignmentAcademicMeta } from "./assignments-data.js?v=18";
 
 // Структурные данные навигации курса — НЕ религиозный контент (сам текст в content/).
 // Единый источник для оглавления модулей (дорожка-путь), детальных страниц модулей
@@ -269,7 +269,7 @@ export const MODULES = [
         exam: "/content/exams/module-4-zazhimy.md"
       },
       {
-        title: "Банк диагностических кейсов — 15 разборов с эталоном",
+        title: "Коллекция диагностических ситуаций — 15 разборов с образцом",
         doc: "/content/module-4/bank-casey.md",
         exam: "/content/exams/module-4-bank-casey.md"
       },
@@ -279,7 +279,7 @@ export const MODULES = [
         exam: "/content/exams/module-4-aktivizatsiya-vs-ugroza.md"
       },
       {
-        title: "Профили случая A/B/C, три окна проверки и карточка случая",
+        title: "Типы случаев A/B/C, три срока проверки и карточка случая",
         doc: "/content/module-11/profili-sluchaev-i-okna-proverki.md",
         exam: "/content/exams/module-11-profili-sluchaev.md"
       }
@@ -299,7 +299,7 @@ export const MODULES = [
         exam: "/content/exams/module-5-hitab-al-isaba.md"
       },
       {
-        title: "Хитаб аль-Исаба — часть 2: протокол полного сеанса, сводные таблицы, предостережения",
+        title: "Хитаб аль-Исаба — часть 2: порядок полного сеанса, сводные таблицы, предостережения",
         doc: "/content/module-5/hitab-al-isaba-2-protokol-seansa.md",
         exam: "/content/exams/module-5-hitab-2.md"
       },
@@ -364,7 +364,7 @@ export const MODULES = [
         exam: "/content/exams/reference-hitab-prilozheniya.md"
       },
       {
-        title: "Один точный проход: протокол 25 минут и четыре маркера",
+        title: "Один точный проход: порядок на 25 минут и четыре признака",
         doc: "/content/module-11/protokol-odnogo-chteniya.md",
         exam: "/content/exams/module-11-protokol-odnogo-chteniya.md"
       },
@@ -374,7 +374,7 @@ export const MODULES = [
         exam: "/content/exams/module-11-distancionnyy-seans.md"
       },
       {
-        title: "Хитаб Исаба: исходный разбор одного чтения и маркеры 4/4",
+        title: "Хитаб Исаба: исходный разбор одного чтения и признаки 4/4",
         doc: "/content/module-6/hitab-odno-chtenie-razbor.md",
         exam: "/content/exams/module-6-hitab-odno-chtenie-razbor.md"
       }
@@ -484,12 +484,12 @@ export const MODULES = [
         exam: "/content/exams/module-8-desyat-kriteriev.md"
       },
       {
-        title: "Банк программ лечения — 10 эталонов сборки",
+        title: "Коллекция программ лечения — 10 образцов сборки",
         doc: "/content/module-8/bank-programm-lecheniya.md",
         exam: "/content/exams/module-8-bank-programm-lecheniya.md"
       },
       {
-        title: "Специальные протоколы приёма — восемь специальных приложений",
+        title: "Особые ситуации на приёме — восемь дополнительных правил",
         doc: "/content/module-11/specialnye-protokoly-priyoma.md",
         exam: "/content/exams/module-11-specialnye-protokoly-priyoma.md"
       },
@@ -539,7 +539,7 @@ export const MODULES = [
         exam: "/content/exams/module-7-unichtozhenie-dzhinnov-posobie.md"
       },
       {
-        title: "Изгнание джиннов — часть 2: конкретные протоколы",
+        title: "Изгнание джиннов — часть 2: конкретные порядки действий",
         doc: "/content/module-7/unichtozhenie-dzhinnov-posobie-2-protokoly.md",
         exam: "/content/exams/module-7-unichtozhenie-2.md"
       },
@@ -564,7 +564,7 @@ export const MODULES = [
         exam: "/content/exams/module-10-kashf-raskrytie-2.md"
       },
       {
-        title: "Тяжелейшие случаи — категории и протоколы источника",
+        title: "Тяжелейшие случаи — категории и порядки действий из источника",
         doc: "/content/module-10/tyazheleyshie-sluchai-1.md",
         exam: "/content/exams/module-10-tyazheleyshie-sluchai-1.md"
       },
@@ -672,19 +672,19 @@ export const MODULES = [
   },
   {
     id: 12,
-    title: "Супервизия и аттестация",
+    title: "Практика с наставником и итоговая защита",
     level: "Продвинутый",
     status: "certified",
     doc: "/content/module-12/index.md",
     cover: "/assets/images/covers/rukya-pro.jpg",
     lessons: [
       {
-        title: "Паспорт практики — ступени допуска лекаря-ракийи",
+        title: "Дневник практики — ступени допуска лекаря-раки",
         doc: "/content/reference/praktika-passport.md",
         exam: "/content/exams/module-11-praktika-passport.md"
       },
       {
-        title: "Финальный практикум-симуляция: один случай от Part 0 до защиты",
+        title: "Финальный практикум-симуляция: одна ситуация от Части 0 до защиты",
         doc: "/content/module-11/praktikum-simulyatsiya.md",
         exam: "/content/exams/module-11-praktikum-simulyatsiya.md"
       },
@@ -699,7 +699,7 @@ export const MODULES = [
         exam: "/content/exams/module-12-vtoroe-izdanie-gotovnost-priyom.md"
       },
       {
-        title: "Второе издание: супервизия, право и школа лекаря",
+        title: "Второе издание: практика с наставником, право и школа лекаря",
         doc: "/content/module-12/vtoroe-izdanie-superviziya-pravo.md",
         exam: "/content/exams/module-12-vtoroe-izdanie-superviziya-pravo.md"
       }

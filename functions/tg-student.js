@@ -211,7 +211,7 @@ const MENU = [
   [{ text: "📖 Модули", callback_data: "mods" }, { text: "🏋 Практика", callback_data: "pr" }],
   [{ text: "📊 Мой прогресс", callback_data: "prog" }, { text: "🗓 Что сегодня", callback_data: "today" }],
   [{ text: "💬 Спросить наставника", callback_data: "ask" }],
-  [{ text: "🎓 Супервизия", callback_data: "sv" }],
+  [{ text: "🎓 Практика с наставником", callback_data: "sv" }],
 ];
 
 // Тем, кто записался через бота, нужен способ попасть и на сайт — своим же
@@ -608,9 +608,9 @@ async function screenProgress(s) {
     `Упражнения: <b>${tasksDone}</b>`,
     avg === null ? "" : `Средний балл: <b>${avg}%</b>`,
     "", hasFullText(s) ? "Доступ: полный" : "Доступ: вводные отрывки",
-    `Паспорт: ступень ${pr.stage || 0} · Супервизия: ${pr.passportCounters?.acceptedCases || 0} из ${COURSE.casesRequired || 3} разборов принято`,
+    `Дневник практики: ступень ${pr.stage || 0} · Практика с наставником: ${pr.passportCounters?.acceptedCases || 0} из ${COURSE.casesRequired || 3} разборов принято`,
   ].filter(Boolean).join("\n"), [
-    [{ text: "🎓 Супервизия", callback_data: "sv" }],
+    [{ text: "🎓 Практика с наставником", callback_data: "sv" }],
     [{ text: "‹ Меню", callback_data: "m" }],
   ]);
 }
@@ -682,7 +682,7 @@ async function screenSupervision(s) {
   const ready = s.academicProfile?.passport?.[3]?.done === true;
 
   const out = [
-    "<b>🎓 Супервизия — допуск к практике</b>", "",
+    "<b>🎓 Практика с наставником — допуск к практике</b>", "",
     `Принято разборов: <b>${accepted}</b> из ${need}`,
   ];
 
@@ -782,17 +782,17 @@ async function caseReview(s, caseId) {
     }
     rows.push([{ text: "✏️ Править с начала", callback_data: `svf:${caseId}:0` }]);
   }
-  rows.push([{ text: "‹ Супервизия", callback_data: "sv" }]);
+  rows.push([{ text: "‹ Практика с наставником", callback_data: "sv" }]);
   await sendLong(s.chatId, out.join("\n"), rows);
 }
 
 async function caseSafety(s, caseId) {
   await send(s.chatId, [
     "<b>Проверка безопасности случая</b>",
-    "Подтверждаю: согласие объяснено, пациент может остановить сеанс, я действую с полной убеждённостью, что при правильном применении лечения исцеление приходит по воле Аллаха; срок назначает Аллах. Запись обезличена.",
-    "Рукья не заменяет медицинскую помощь. Если были красные флаги — сеанс остановлен и человек направлен к врачу.",
+    "Подтверждаю: согласие объяснено, пациент может остановить сеанс, я действую с полной убеждённостью, что при правильном применении лечения исцеление приходит по воле Аллаха; срок назначает Аллах. В записи нет личных данных.",
+    "Рукья не заменяет медицинскую помощь. Если были опасные признаки — сеанс остановлен и человек направлен к врачу.",
   ].join("\n\n"), [
-    [{ text: "Красных флагов не было", callback_data: `svsafe-none:${caseId}` }],
+    [{ text: "Опасных признаков не было", callback_data: `svsafe-none:${caseId}` }],
     [{ text: "Были — направил к врачу", callback_data: `svsafe-referral:${caseId}` }],
     [{ text: "Назад", callback_data: `svc:${caseId}` }],
   ]);
@@ -812,7 +812,7 @@ async function caseSubmit(s, caseId, safety) {
   await send(s.chatId, [
     `📨 Случай ${c.n} отправлен наставнику.`, "",
     "Он прочитает и ответит: примет или вернёт с замечанием. Ответ придёт сюда.",
-  ].join("\n"), [[{ text: "‹ Супервизия", callback_data: "sv" }]]);
+  ].join("\n"), [[{ text: "‹ Практика с наставником", callback_data: "sv" }]]);
 
   await deps.tg("sendMessage", {
     chat_id: deps.CHAT,
@@ -1206,7 +1206,7 @@ async function onCallback(cb) {
       case "svsafe-referral":
         await ack(cb.id);
         await setState(chatId, { awaiting: `case-referral:${rest[0]}` });
-        return send(chatId, "Что именно сделано при красных флагах? Напишите направление к врачу, остановку сеанса или экстренные меры.");
+        return send(chatId, "Что именно сделано при опасных признаках? Напишите направление к врачу, остановку сеанса или экстренные меры.");
       case "svs": await ack(cb.id); return caseSafety(s, rest[0]);
       default: await ack(cb.id);
     }

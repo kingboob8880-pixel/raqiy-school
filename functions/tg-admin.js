@@ -179,7 +179,7 @@ async function screenCard(uid) {
     `Последний визит: ${fmtDate(s.lastSeenAt)}${x.silent >= SILENT_DAYS ? ` — молчит ${x.silent} дн.` : ""}`,
     `Записан: ${fmtDate(s.createdAt)}${s.registeredVia === "telegram" ? " (через бота)" : ""}`,
     `Telegram: ${x.inTelegram ? "привязан" : "нет"}`,
-    `Паспорт: ступень ${s.academicProfile?.stage || 0} · Супервизия: ${s.academicProfile?.passportCounters?.acceptedCases || 0} из ${CASES_REQUIRED}`,
+    `Дневник практики: ступень ${s.academicProfile?.stage || 0} · Практика с наставником: ${s.academicProfile?.passportCounters?.acceptedCases || 0} из ${CASES_REQUIRED}`,
     s.academicProfile?.credentials?.length ? `Сертификаты: ${s.academicProfile.credentials.map((item) => item.type).join(", ")}` : "",
     s.rukyaProAccess ? "RUKYA Pro: открыт" : "",
   ].filter(Boolean).join("\n");
@@ -448,10 +448,10 @@ async function screenCase(uid, caseId) {
   }
   if (c.safety) {
     parts.push("<b>Проверка безопасности</b>",
-      `Согласие: ${c.safety.consentConfirmed ? "✓" : "—"} · право остановить: ${c.safety.canStop ? "✓" : "—"} · красные флаги: ${c.safety.redFlagsScreened ? "✓" : "—"} · обезличен: ${c.safety.anonymized ? "✓" : "—"}`,
+      `Согласие: ${c.safety.consentConfirmed ? "✓" : "—"} · право остановить: ${c.safety.canStop ? "✓" : "—"} · опасные признаки: ${c.safety.redFlagsScreened ? "✓" : "—"} · без личных данных: ${c.safety.anonymized ? "✓" : "—"}`,
       c.safety.redFlagsPresent ? `Меры: ${esc(c.safety.referralDetails || "—")}` : "", "");
   } else {
-    parts.push("<b>Проверка безопасности</b>", c.legacyUnverified ? "Legacy-запись: требуется отдельное подтверждение наставника." : "Структурированная проверка отсутствует.", "");
+    parts.push("<b>Проверка безопасности</b>", c.legacyUnverified ? "Старая запись: требуется отдельное подтверждение наставника." : "Структурированная проверка отсутствует.", "");
   }
   if (c.verdict?.text) parts.push("<b>Прошлое заключение</b>", esc(c.verdict.text), "");
 
@@ -467,7 +467,7 @@ async function screenCase(uid, caseId) {
   const rows = c.status === "accepted" ? [[{ text: "‹ Очередь", callback_data: "sq" }]] : [
     [{ text: "✅ Принять разбор", callback_data: `sa:${uid}:${caseId}` }],
     [{ text: "↩️ Вернуть с замечанием", callback_data: `sb:${uid}:${caseId}` }],
-    ...(c.legacyUnverified === true ? [[{ text: "Проверить legacy safety", callback_data: `sl:${uid}:${caseId}` }]] : []),
+    ...(c.legacyUnverified === true ? [[{ text: "Проверить безопасность старой записи", callback_data: `sl:${uid}:${caseId}` }]] : []),
     [{ text: "‹ Очередь", callback_data: "sq" }, { text: "Ученик", callback_data: `ac:${uid}` }],
   ];
 
@@ -509,7 +509,7 @@ function parseRubric(text) {
 
 async function askLegacySafety(uid, caseId) {
   await deps.db.doc("bot_state/admin").set({ awaiting: `legacy-safety:${uid}:${caseId}`, ts: Date.now() });
-  await send("Legacy-запись не содержит структурированной проверки. Убедитесь, что согласие объяснено, пациент мог остановить сеанс, красные флаги проверены, запись обезличена и лекарь действует с полной убеждённостью в исцелении от Аллаха без назначения срока. Напишите ПОДТВЕРЖДАЮ.",
+  await send("Старая запись не содержит структурированной проверки. Убедитесь, что согласие объяснено, пациент мог остановить сеанс, опасные признаки проверены, в записи нет личных данных и лекарь действует с полной убеждённостью в исцелении от Аллаха без назначения срока. Напишите ПОДТВЕРЖДАЮ.",
     [[{ text: "Отмена", callback_data: `sr:${uid}:${caseId}` }]]);
 }
 
@@ -531,7 +531,7 @@ async function askLegacyException(uid) {
   const snap = await deps.db.doc(`students/${uid}`).get();
   if (!snap.exists) { await send("Ученик не найден."); return; }
   await deps.db.doc("bot_state/admin").set({ awaiting: `legacy:${uid}`, ts: Date.now() });
-  await send("Историческое исключение не подтверждает mastery. Пришлите причину | дату окончания (ГГГГ-ММ-ДД).",
+  await send("Историческое исключение не подтверждает право самостоятельной практики. Пришлите причину | дату окончания (ГГГГ-ММ-ДД).",
     [[{ text: "Отмена", callback_data: `ac:${uid}` }]]);
 }
 
@@ -582,7 +582,7 @@ async function applyVerdict(uid, caseId, accept, text, legacySafetyAttested = fa
   await deps.db.doc("bot_state/admin").set({ awaiting: null });
   const profile = await deps.academic.getProfile(uid);
   await send(accept
-    ? `✅ Принято. Разборов принято: ${profile.passportCounters?.acceptedCases || 0} из ${CASES_REQUIRED}. Финальный допуск определяется паспортом.`
+    ? `✅ Принято. Разборов принято: ${profile.passportCounters?.acceptedCases || 0} из ${CASES_REQUIRED}. Финальный допуск определяется дневником практики.`
     : "↩️ Возвращено на доработку.",
     [[{ text: "‹ Очередь", callback_data: "sq" }], [{ text: "Ученик", callback_data: `ac:${uid}` }]]);
 
@@ -592,7 +592,7 @@ async function applyVerdict(uid, caseId, accept, text, legacySafetyAttested = fa
       chat_id: link.docs[0].id,
       text: [accept ? `✅ <b>Случай ${c.n} принят</b>` : `↩️ <b>Случай ${c.n} возвращён на доработку</b>`, "", "<b>Заключение наставника</b>", esc(rubric?.findings || text)].join("\n"),
       parse_mode: "HTML",
-      reply_markup: { inline_keyboard: [[{ text: "🎓 Супервизия", callback_data: "sv" }], [{ text: "Меню", callback_data: "m" }]] },
+      reply_markup: { inline_keyboard: [[{ text: "🎓 Практика с наставником", callback_data: "sv" }], [{ text: "Меню", callback_data: "m" }]] },
     });
   }
 }

@@ -1,5 +1,5 @@
 ---
-title: "Экзамен: Второе издание: супервизия, право и школа лекаря"
+title: "Экзамен: Второе издание: практика с наставником, право и школа лекаря"
 book: "/content/module-12/vtoroe-izdanie-superviziya-pravo.md"
 status: author
 ---
