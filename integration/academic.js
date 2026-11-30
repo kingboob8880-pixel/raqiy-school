@@ -1,5 +1,5 @@
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-functions.js";
-import { functions, db } from "./firebase-init.js?v=3";
+import { functions, db } from "./firebase-init.js?v=4";
 import { collection, getDocs, limit, orderBy, query } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 
 const call = (name) => httpsCallable(functions, name);

@@ -179,6 +179,11 @@ const S = {
   "quiz.starting":     { ru: "Подготовка…", en: "Preparing…", uz: "Tayyorlanmoqda…" },
   "quiz.answerAll":    { ru: "Ответьте на все вопросы.", en: "Answer all questions.", uz: "Barcha savollarga javob bering." },
   "quiz.criticalFailed": { ru: "Не пройдены обязательные вопросы безопасности", en: "Required safety questions were not passed", uz: "Majburiy xavfsizlik savollari topshirilmadi" },
+  // Сервер проверки не ответил (Cloud Functions недоступны или не задеплоены).
+  // Отдельный ключ, потому что раньше в этом случае в браузер попадал сырой
+  // английский текст ошибки Firebase — человек читал «internal» и не понимал,
+  // отправлены ли его ответы.
+  "quiz.serverDown":   { ru: "Сервер проверки сейчас недоступен. Ответы не отправлены — попробуйте через пару минут. Если ошибка повторяется, напишите лекарю в Telegram.", en: "The grading server is unavailable right now. Your answers were not submitted — try again in a few minutes. If it keeps failing, message the healer on Telegram.", uz: "Tekshiruv serveri hozir mavjud emas. Javoblar yuborilmadi — bir necha daqiqadan so'ng qayta urinib ko'ring. Xato takrorlansa, Telegramda tabibga yozing." },
   "quiz.source":       { ru: "Открыть источник", en: "Open source", uz: "Manbani ochish" },
 
   // About page
@@ -334,6 +339,9 @@ const S = {
   "dash.openCert":     { ru: "Открыть сертификат →", en: "Open certificate →", uz: "Sertifikatni ochish →" },
   "dash.checkLogin":   { ru: "Проверка входа…", en: "Checking login…", uz: "Kirish tekshirilmoqda…" },
   "dash.loadError":    { ru: "Не удалось загрузить данные. Проверьте связь.", en: "Could not load the data. Check your connection.", uz: "Ma'lumotlarni yuklab bo'lmadi. Aloqani tekshiring." },
+  // Кабинет открывается, даже когда академический сервис не ответил: раньше
+  // отказ одного запроса запирал ученика на экране «Проверка входа…».
+  "dash.academicDown": { ru: "Прогресс, экзамены и сертификат временно недоступны: сервер проверки не ответил. Книги и кабинет работают — обновите страницу через пару минут.", en: "Progress, exams and the certificate are temporarily unavailable: the grading server did not respond. Books and the dashboard still work — reload in a few minutes.", uz: "Progress, imtihonlar va sertifikat vaqtincha mavjud emas: tekshiruv serveri javob bermadi. Kitoblar va kabinet ishlaydi — bir necha daqiqadan so'ng sahifani yangilang." },
   "dash.welcomeBack":  { ru: "С возвращением!", en: "Welcome back!", uz: "Qaytganingiz bilan!" },
   "dash.earned":       { ru: "✓ Получено", en: "✓ Earned", uz: "✓ Olingan" },
   "dash.howItWorks":   { ru: "Как устроено обучение", en: "How the course works", uz: "Kurs qanday ishlaydi" },

@@ -58,6 +58,10 @@
         <a class="btn btn-primary" href="https://t.me/ruqoq" target="_blank" rel="noopener" data-t="dash.contactTg">Написать в Telegram</a>
       </div>
 
+      <div id="academic-down" class="card" style="border-color: var(--rp-status-danger); margin-bottom: var(--rp-space-4);" hidden>
+        <p class="form-note" style="margin:0;" data-t="dash.academicDown">Прогресс, экзамены и сертификат временно недоступны: сервер проверки не ответил. Книги и кабинет работают — обновите страницу через пару минут.</p>
+      </div>
+
       <div id="cert-banner" class="card" style="border-color: var(--rp-zone-accent); margin-bottom: var(--rp-space-4); text-align:center;" hidden>
         <h3 style="margin-bottom: var(--rp-space-2);" data-t="dash.certBanner">🎓 Сертификат получен!</h3>
         <p class="form-note" data-t="dash.certNote">Наставник выдал вам сертификат о завершении курса.</p>
@@ -222,12 +226,12 @@
 
   <script type="module">
     import { renderHeader, renderFooter, showToast } from "../js/layout.js?v=45";
-    import { t, getLang, moduleTitle, localLevel } from "../js/i18n.js?v=48";
+    import { t, getLang, moduleTitle, localLevel } from "../js/i18n.js?v=49";
     import { watchAuth, getStudentProfile, logout } from "../../integration/auth.js?v=17";
     import { computeOverallProgress, computeAverageScore, computeStreak, daysSince, watchMessages, markThreadRead, sendMessage, sendMediaMessage, editMessage, deleteMessage, createTelegramLinkCode } from "../../integration/firestore.js?v=32";
     import { TELEGRAM_BOT_USERNAME } from "../../integration/firebase-config.js?v=3";
     import { MODULES, bookKey, findNextLesson, computeLevelBadges, computeModuleProgress, computeAchievements, requiredAssignmentsFor, isModuleUnlocked } from "../js/modules-data.js?v=60";
-    import { getAcademicProfile, getAcademicMasterTrack, getDueAcademicRepetition, submitAcademicMasterCase } from "../../integration/academic.js?v=3";
+    import { getAcademicProfile, getAcademicMasterTrack, getDueAcademicRepetition, submitAcademicMasterCase } from "../../integration/academic.js?v=4";
     import { ROOT_GROUPS } from "../js/case-form.js?v=5";
     import { withBase } from "../js/base-path.js?v=6";
     import { renderMessages, wireChatForm, scrollToBottom, wireVoicePlayers, wireMessageActions } from "../js/chat-ui.js?v=16";
@@ -276,8 +280,19 @@
         return;
       }
       let learning;
+      // ⚠️ Отказ академического сервиса НЕ должен запирать кабинет (2026-12-01).
+      // Раньше здесь стоял showGateError() — и когда Cloud Functions были
+      // недоступны, ученик видел только «Не удалось загрузить данные» с пустым
+      // экраном: ни книг, ни прогресса, ни понятного объяснения. Теперь
+      // кабинет открывается, а сверху появляется точное предупреждение.
+      let academicDown = false;
       try { learning = await getAcademicProfile(user.uid); }
-      catch (err) { console.warn("academic profile unavailable", err); showGateError(); return; }
+      catch (err) {
+        console.warn("academic profile unavailable", err);
+        learning = {};
+        academicDown = true;
+        document.getElementById("academic-down").hidden = false;
+      }
       document.getElementById("master-root").innerHTML = ROOT_GROUPS.map((group) => `<option value="${group.id}">${group.label}</option>`).join("");
       try {
         const [track, due] = await Promise.all([getAcademicMasterTrack(), getDueAcademicRepetition()]);
@@ -328,7 +343,12 @@
         const moduleProgress = learning?.modules?.[m.id] || {};
         const done = moduleProgress.done === true;
         // Content access and academic mastery are independent gates.
-        const locked = !isModuleUnlocked(m.id, learning) || (!profile?.paid && !profile?.fullAccess);
+        // Когда академический профиль не пришёл, проверять мастерство не на
+        // чем: остаётся только оплата. Иначе всем платным ученикам разом
+        // показывались замки на модулях 2–12.
+        const locked = academicDown
+          ? (!profile?.paid && !profile?.fullAccess)
+          : (!isModuleUnlocked(m.id, learning) || (!profile?.paid && !profile?.fullAccess));
         const started = moduleProgress.moduleExamPass || (moduleProgress.missingBooks?.length ?? m.lessons.length) < m.lessons.length
           || (moduleProgress.missingAssignments?.length ?? requiredAssignmentsFor(m).length) < requiredAssignmentsFor(m).length;
         const stateLabel = done ? t("dash.passed") : started ? t("dash.inProgressSt") : t("dash.notStartedSt");
